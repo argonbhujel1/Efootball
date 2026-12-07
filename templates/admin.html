@@ -19,6 +19,7 @@
 <section class="admin-group" id="group-{{g.number}}">
 <h3>Group {{g.number}}</h3>
 {% if g.standings %}
+{% for s in g.standings %}<form id="standing-{{s.player.id}}" method="post" action="/admin/group-standing/{{s.player.id}}"></form>{% endfor %}
 <div class="admin-table-wrap">
 <table class="standings admin-standings">
 <thead><tr><th>Player</th><th>P</th><th>W</th><th>D</th><th>L</th><th>Pts</th><th>GF</th><th>GA</th><th>GD</th><th>Save</th></tr></thead>
@@ -26,7 +27,6 @@
 {% for s in g.standings %}
 <tr>
 <td class="admin-player">{{s.player.name}}<small>{{s.player.game_id}}</small></td>
-<form id="standing-{{s.player.id}}" method="post" action="/admin/group-standing/{{s.player.id}}"></form>
 <td><input form="standing-{{s.player.id}}" type="number" min="0" name="played" value="{{s.played}}" aria-label="Played"></td>
 <td><input form="standing-{{s.player.id}}" type="number" min="0" name="wins" value="{{s.wins}}" aria-label="Wins"></td>
 <td><input form="standing-{{s.player.id}}" type="number" min="0" name="draws" value="{{s.draws}}" aria-label="Draws"></td>
