@@ -39,6 +39,7 @@ os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 db = SQLAlchemy(app)
 
 MAX_PLAYERS, ENTRY_FEE, FIRST_PRIZE = 24, 100, 1800
+FREEFIRE_MAX_PLAYERS, FREEFIRE_ENTRY_FEE, FREEFIRE_FIRST_PRIZE = 48, 100, 3500
 ALLOWED = {"png", "jpg", "jpeg", "webp"}
 
 class Player(db.Model):
@@ -58,6 +59,17 @@ class Player(db.Model):
     goals_for = db.Column(db.Integer, default=0, nullable=False)
     goals_against = db.Column(db.Integer, default=0, nullable=False)
     goal_difference = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FreeFirePlayer(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    phone = db.Column(db.String(30), nullable=False)
+    game_id = db.Column(db.String(80), nullable=False)
+    whatsapp = db.Column(db.String(30))
+    proof = db.Column(db.Text)
+    status = db.Column(db.String(20), default="pending", nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 class Match(db.Model):
@@ -138,7 +150,7 @@ def advance_tournament():
 
 @app.context_processor
 def inject_settings():
-    return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE, site_setting=setting())
+    return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE, freefire_max_players=FREEFIRE_MAX_PLAYERS, freefire_entry_fee=FREEFIRE_ENTRY_FEE, freefire_first_prize=FREEFIRE_FIRST_PRIZE, site_setting=setting())
 
 @app.route("/")
 def index():
@@ -194,6 +206,72 @@ def register():
         return redirect(url_for("index"))
     return render_template("register.html", occupied=occupied, payment_qr=qr)
 
+
+@app.route("/freefire")
+def freefire():
+    booked = FreeFirePlayer.query.filter(FreeFirePlayer.status.in_(["pending", "confirmed"])).count()
+    players = FreeFirePlayer.query.filter(FreeFirePlayer.status.in_(["pending", "confirmed"])).order_by(FreeFirePlayer.created_at.asc()).all()
+    return render_template("freefire.html", booked=booked, pending=FreeFirePlayer.query.filter_by(status="pending").count(), confirmed=FreeFirePlayer.query.filter_by(status="confirmed").count(), players=players)
+
+@app.route("/freefire/register", methods=["GET", "POST"])
+def freefire_register():
+    occupied = FreeFirePlayer.query.filter(FreeFirePlayer.status.in_(["pending", "confirmed"])).count()
+    qr = setting().payment_qr
+    if request.method == "POST":
+        if occupied >= FREEFIRE_MAX_PLAYERS:
+            flash("All 48 Free Fire slots are full.", "error")
+            return redirect(url_for("freefire_register"))
+        name = request.form.get("name", "").strip()
+        phone = request.form.get("phone", "").strip()
+        game_id = request.form.get("game_id", "").strip()
+        whatsapp = request.form.get("whatsapp", "").strip()
+        if not all([name, phone, game_id]):
+            flash("Please complete all required fields.", "error")
+            return redirect(url_for("freefire_register"))
+        if FreeFirePlayer.query.filter(FreeFirePlayer.phone == phone, FreeFirePlayer.status.in_(["pending", "confirmed"])).first():
+            flash("This phone number has already been used for Free Fire.", "error")
+            return redirect(url_for("freefire_register"))
+        proof = request.files.get("proof")
+        if not proof or not proof.filename:
+            flash("Upload your payment screenshot to book a slot.", "error")
+            return redirect(url_for("freefire_register"))
+        ext = proof.filename.rsplit(".", 1)[-1].lower()
+        if ext not in ALLOWED:
+            flash("Payment proof must be PNG, JPG or WEBP.", "error")
+            return redirect(url_for("freefire_register"))
+        if cloudinary_url:
+            proof_name = cloudinary.uploader.upload(proof, folder="uucc-freefire/payment-proofs", resource_type="image")["secure_url"]
+        elif os.environ.get("VERCEL"):
+            flash("Screenshot storage is not configured. Contact the organizer.", "error")
+            return redirect(url_for("freefire_register"))
+        else:
+            proof_name = secure_filename(f"freefire_{datetime.utcnow().timestamp()}_{proof.filename}")
+            proof.save(os.path.join(app.config["UPLOAD_FOLDER"], proof_name))
+        db.session.add(FreeFirePlayer(name=name, phone=phone, game_id=game_id, whatsapp=whatsapp, proof=proof_name, status="pending"))
+        db.session.commit()
+        flash("Free Fire slot booked. Awaiting admin payment verification.", "success")
+        return redirect(url_for("freefire"))
+    return render_template("freefire_register.html", occupied=occupied, payment_qr=qr)
+
+@app.post("/admin/freefire/<int:player_id>/<string:action>")
+@admin_required
+def admin_freefire_action(player_id, action):
+    player = FreeFirePlayer.query.get_or_404(player_id)
+    if player.status != "pending" or action not in ("approve", "reject"):
+        flash("This Free Fire registration cannot be changed.", "error")
+        return redirect(url_for("admin"))
+    if action == "approve":
+        if FreeFirePlayer.query.filter_by(status="confirmed").count() >= FREEFIRE_MAX_PLAYERS:
+            flash("All 48 confirmed Free Fire slots are full.", "error")
+            return redirect(url_for("admin"))
+        player.status = "confirmed"
+        flash(f"Payment approved for {player.name}. Free Fire slot confirmed.", "success")
+    else:
+        player.status = "rejected"
+        flash(f"Free Fire registration rejected for {player.name}. Slot released.", "success")
+    db.session.commit()
+    return redirect(url_for("admin"))
+
 @app.route("/contact")
 def contact():
     return render_template("contact.html")
@@ -230,7 +308,7 @@ def admin():
     players = Player.query.order_by(Player.created_at.asc()).all()
     matches = Match.query.order_by(Match.id).all()
     groups = [{"number": n, "letter": chr(64+n), "standings": group_standings(n)} for n in range(1,9)]
-    return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr, site_setting=setting())
+    return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr, site_setting=setting(), freefire_players=FreeFirePlayer.query.order_by(FreeFirePlayer.created_at.asc()).all())
 
 @app.post("/admin/qr")
 @admin_required
