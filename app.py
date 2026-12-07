@@ -48,7 +48,7 @@ class Player(db.Model):
     game_id = db.Column(db.String(80), nullable=False)
     whatsapp = db.Column(db.String(30))
     proof = db.Column(db.Text)
-    status = db.Column(db.String(20), default="confirmed", nullable=False)
+    status = db.Column(db.String(20), default="pending", nullable=False)
     group_no = db.Column(db.Integer)
     played = db.Column(db.Integer, default=0, nullable=False)
     wins = db.Column(db.Integer, default=0, nullable=False)
@@ -140,13 +140,14 @@ def inject_settings():
 @app.route("/")
 def index():
     confirmed = Player.query.filter_by(status="confirmed").count()
+    booked = Player.query.filter(Player.status.in_(["pending", "confirmed"])).count()
     matches = Match.query.order_by(Match.id).all()
     qr = setting().payment_qr
-    return render_template("index.html", approved=confirmed, pending=0, matches=matches, payment_qr=qr)
+    return render_template("index.html", approved=confirmed, pending=Player.query.filter_by(status="pending").count(), booked=booked, matches=matches, payment_qr=qr)
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    occupied = Player.query.filter_by(status="confirmed").count()
+    occupied = Player.query.filter(Player.status.in_(["pending", "confirmed"])).count()
     qr = setting().payment_qr
     if request.method == "POST":
         if occupied >= MAX_PLAYERS:
@@ -159,11 +160,14 @@ def register():
         if not all([name, phone, game_id]):
             flash("Please complete all required fields.", "error")
             return redirect(url_for("register"))
-        if Player.query.filter_by(phone=phone).first():
+        if Player.query.filter(Player.phone == phone, Player.status.in_(["pending", "confirmed"])).first():
             flash("This phone number has already been used.", "error")
             return redirect(url_for("register"))
         proof = request.files.get("proof")
         proof_name = None
+        if not proof or not proof.filename:
+            flash("Upload your payment screenshot to book a slot.", "error")
+            return redirect(url_for("register"))
         if proof and proof.filename:
             ext = proof.filename.rsplit(".", 1)[-1].lower()
             if ext not in ALLOWED:
@@ -179,10 +183,10 @@ def register():
                 proof_name = secure_filename(f"{datetime.utcnow().timestamp()}_{proof.filename}")
                 proof.save(os.path.join(app.config["UPLOAD_FOLDER"], proof_name))
         player = Player(name=name, phone=phone, game_id=game_id, whatsapp=whatsapp,
-                        proof=proof_name, status="confirmed")
+                        proof=proof_name, status="pending")
         db.session.add(player)
         db.session.commit()
-        flash("Registration confirmed. Your slot is secured.", "success")
+        flash("Your slot is booked and awaiting admin payment verification.", "success")
         return redirect(url_for("index"))
     return render_template("register.html", occupied=occupied, payment_qr=qr)
 
@@ -244,6 +248,33 @@ def upload_qr():
     item.payment_qr = url
     db.session.commit()
     flash("Payment QR updated and now visible on the registration page.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/player/<int:player_id>/approve")
+@admin_required
+def approve_player(player_id):
+    player = Player.query.get_or_404(player_id)
+    if player.status != "pending":
+        flash("Only pending bookings can be approved.", "error")
+        return redirect(url_for("admin"))
+    if Player.query.filter_by(status="confirmed").count() >= MAX_PLAYERS:
+        flash("All 24 confirmed slots are full.", "error")
+        return redirect(url_for("admin"))
+    player.status = "confirmed"
+    db.session.commit()
+    flash(f"Payment approved for {player.name}. Booking confirmed.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/player/<int:player_id>/reject")
+@admin_required
+def reject_player(player_id):
+    player = Player.query.get_or_404(player_id)
+    if player.status != "pending":
+        flash("Only pending bookings can be rejected.", "error")
+        return redirect(url_for("admin"))
+    player.status = "rejected"
+    db.session.commit()
+    flash(f"Booking rejected for {player.name}; slot released.", "success")
     return redirect(url_for("admin"))
 
 @app.post("/admin/player/<int:player_id>/remove")
@@ -348,7 +379,7 @@ with app.app_context():
             db.session.execute(text(f"ALTER TABLE player ADD COLUMN {column} {definition}"))
     db.session.commit()
     # Carry forward registrations from the previous approval-based version.
-    db.session.execute(text("UPDATE player SET status = :new WHERE status IN (:old1, :old2)"), {"new": "confirmed", "old1": "approved", "old2": "pending"})
+    db.session.execute(text("UPDATE player SET status = :new WHERE status = :old"), {"new": "confirmed", "old": "approved"})
     if db.engine.dialect.name == "postgresql":
         db.session.execute(text("ALTER TABLE player ALTER COLUMN proof TYPE TEXT"))
     db.session.commit()
