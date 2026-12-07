@@ -1,39 +1,31 @@
 # UUCC eFootball Championship
 
-Flask-based registration and tournament administration website for the UUCC eFootball Mobile event.
+Flask-based registration and tournament administration website.
 
-## Event settings
-- 24 confirmed players
-- NPR 100 entry fee
-- NPR 1,800 winner-takes-all prize
-- Direct knockout, no second prize
-- Tournament proceeds only when all 24 slots are confirmed; otherwise cancel and refund.
+## Tournament rules
+- 24 players, NPR 100 entry fee.
+- First 24 valid registrations are automatically confirmed; admin can remove a player before fixtures are generated.
+- Admin uploads the payment QR; it appears on the public registration page.
+- 8 groups of 3 players. Each group plays a round robin (3 matches).
+- The top-ranked player in each group advances to the quarter-finals.
+- 4 quarter-final winners advance to 2 semi-finals; the 2 semi-final winners play the final.
+- Group standings use points (win 3, draw 1), goal difference, then goals scored. If still tied, name order is used as the final automatic tie-break.
+- Champion receives NPR 1,800. No second prize.
 
 ## Deploy to Vercel
-1. Import this GitHub repository into Vercel.
-2. Set the framework preset to **Other** if Vercel does not detect Python automatically.
-3. Add these Project Environment Variables for Production (and Preview if needed):
-   - `SECRET_KEY`: long random secret string
-   - `DATABASE_URL`: Neon PostgreSQL connection string (include SSL mode as required by Neon)
-   - `ADMIN_USERNAME`: your private admin username
-   - `ADMIN_PASSWORD`: strong unique admin password
-   - `CLOUDINARY_URL`: Cloudinary URL in the form `cloudinary://API_KEY:API_SECRET@CLOUD_NAME`
-4. Deploy. The Vercel entrypoint is `api/index.py`; routing is configured in `vercel.json`.
-5. Test registration, admin login, payment screenshot upload, and bracket pages after deployment.
+Set SECRET_KEY, DATABASE_URL (Neon PostgreSQL), ADMIN_USERNAME, ADMIN_PASSWORD, and CLOUDINARY_URL in Vercel. Cloudinary URL format: cloudinary://API_KEY:API_SECRET@CLOUD_NAME. Use a valid Cloudinary credential; never commit secrets to GitHub. Vercel routes through api/index.py.
 
-**Persistent services are required:** Vercel's serverless filesystem is temporary. Use Neon PostgreSQL for records and Cloudinary for payment proof images. The app intentionally refuses to start on Vercel if `SECRET_KEY` or `DATABASE_URL` is missing, and refuses payment screenshot uploads if Cloudinary is not configured.
+Persistent services are required: Neon for database and Cloudinary for uploaded payment QR/proofs.
 
 ## Run locally
-```bash
-py -m pip install -r requirements.txt
-py app.py
-```
-Open http://127.0.0.1:5000. For local development only, SQLite and local uploads are used when the hosted services are not configured.
+Install requirements with py -m pip install -r requirements.txt, then run py app.py. Open http://127.0.0.1:5000.
 
-## Operational notes
-- Payment screenshots are evidence only; the admin manually verifies payments.
-- Never collect eSewa/Khalti passwords, OTPs, PINs, or card details.
-- Registrations remain pending until approved by the admin.
-- A 24-player single-elimination draw requires eight preliminary matches and eight byes into the Round of 16.
-- This starter creates preliminary fixtures and records scores. Later-round fixtures must still be arranged manually; automatic bracket progression is not implemented.
-- Cancellation/refunds are handled by the organizer. Do not confirm the event until 24 paid slots are approved.
+## Admin workflow
+1. Sign in at /admin/login.
+2. Upload or replace the payment QR.
+3. Monitor the first 24 registrations; remove any invalid player if necessary.
+4. When all 24 slots are filled, generate the 8 groups.
+5. Enter each group match score. When all 24 group matches are complete, quarter-finals appear automatically.
+6. Enter quarter-final and semi-final scores to generate the next round automatically; enter the final score to declare the champion.
+
+Payment proofs are supporting evidence only; verify payments outside the website. Do not collect payment PINs, OTPs, passwords, or card details.
