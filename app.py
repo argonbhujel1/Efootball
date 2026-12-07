@@ -50,6 +50,14 @@ class Player(db.Model):
     proof = db.Column(db.Text)
     status = db.Column(db.String(20), default="confirmed", nullable=False)
     group_no = db.Column(db.Integer)
+    played = db.Column(db.Integer, default=0, nullable=False)
+    wins = db.Column(db.Integer, default=0, nullable=False)
+    draws = db.Column(db.Integer, default=0, nullable=False)
+    losses = db.Column(db.Integer, default=0, nullable=False)
+    points = db.Column(db.Integer, default=0, nullable=False)
+    goals_for = db.Column(db.Integer, default=0, nullable=False)
+    goals_against = db.Column(db.Integer, default=0, nullable=False)
+    goal_difference = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 class Match(db.Model):
@@ -91,18 +99,12 @@ def group_players(group_no):
 
 def group_standings(group_no):
     players = group_players(group_no)
-    stats = {p.id: {"player": p, "pts": 0, "gf": 0, "ga": 0, "gd": 0} for p in players}
-    for m in Match.query.filter_by(round_name=f"Group {group_no}", status="completed").all():
-        if m.player1_id not in stats or m.player2_id not in stats:
-            continue
-        a, b = stats[m.player1_id], stats[m.player2_id]
-        a["gf"] += m.score1; a["ga"] += m.score2
-        b["gf"] += m.score2; b["ga"] += m.score1
-        if m.score1 > m.score2: a["pts"] += 3
-        elif m.score2 > m.score1: b["pts"] += 3
-        else: a["pts"] += 1; b["pts"] += 1
-    for s in stats.values(): s["gd"] = s["gf"] - s["ga"]
-    return sorted(stats.values(), key=lambda s: (s["pts"], s["gd"], s["gf"], s["player"].name), reverse=True)
+    stats = [{
+        "player": p, "pts": p.points, "played": p.played,
+        "wins": p.wins, "draws": p.draws, "losses": p.losses,
+        "gf": p.goals_for, "ga": p.goals_against, "gd": p.goal_difference
+    } for p in players]
+    return sorted(stats, key=lambda s: (s["pts"], s["gd"], s["gf"], s["player"].name), reverse=True)
 
 def advance_tournament():
     groups = list(range(1, 9))
@@ -278,6 +280,31 @@ def generate():
     flash("8 groups created. Each group has 3 players; top player advances to quarter-finals.", "success")
     return redirect(url_for("admin"))
 
+@app.post("/admin/group-standing/<int:player_id>")
+@admin_required
+def update_group_standing(player_id):
+    player = Player.query.get_or_404(player_id)
+    if not player.group_no:
+        flash("This player has not been assigned to a group yet.", "error")
+        return redirect(url_for("admin"))
+    fields = {
+        "played": "played", "wins": "wins", "draws": "draws",
+        "losses": "losses", "points": "points", "goals_for": "goals_for",
+        "goals_against": "goals_against", "goal_difference": "goal_difference"
+    }
+    try:
+        values = {attr: int(request.form.get(key, "0")) for key, attr in fields.items()}
+        if any(value < 0 for key, value in values.items() if key != "goal_difference"):
+            raise ValueError()
+        for attr, value in values.items():
+            setattr(player, attr, value)
+        db.session.commit()
+        flash(f"Group {player.group_no} standings updated for {player.name}.", "success")
+    except (TypeError, ValueError):
+        db.session.rollback()
+        flash("Enter whole numbers. Only goal difference may be negative.", "error")
+    return redirect(url_for("admin") + f"#group-{player.group_no}")
+
 @app.post("/admin/match/<int:match_id>")
 @admin_required
 def update_match(match_id):
@@ -305,9 +332,21 @@ with app.app_context():
     from sqlalchemy import inspect, text
     inspector = inspect(db.engine)
     cols = [c["name"] for c in inspector.get_columns("player")]
-    if "group_no" not in cols:
-        db.session.execute(text("ALTER TABLE player ADD COLUMN group_no INTEGER"))
-        db.session.commit()
+    additions = {
+        "group_no": "INTEGER",
+        "played": "INTEGER NOT NULL DEFAULT 0",
+        "wins": "INTEGER NOT NULL DEFAULT 0",
+        "draws": "INTEGER NOT NULL DEFAULT 0",
+        "losses": "INTEGER NOT NULL DEFAULT 0",
+        "points": "INTEGER NOT NULL DEFAULT 0",
+        "goals_for": "INTEGER NOT NULL DEFAULT 0",
+        "goals_against": "INTEGER NOT NULL DEFAULT 0",
+        "goal_difference": "INTEGER NOT NULL DEFAULT 0"
+    }
+    for column, definition in additions.items():
+        if column not in cols:
+            db.session.execute(text(f"ALTER TABLE player ADD COLUMN {column} {definition}"))
+    db.session.commit()
     # Carry forward registrations from the previous approval-based version.
     db.session.execute(text("UPDATE player SET status = :new WHERE status IN (:old1, :old2)"), {"new": "confirmed", "old1": "approved", "old2": "pending"})
     if db.engine.dialect.name == "postgresql":
