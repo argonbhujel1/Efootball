@@ -1,4 +1,4 @@
-import os, random
+import os, random, json, urllib.request
 from datetime import datetime
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
@@ -92,6 +92,7 @@ class SiteSetting(db.Model):
     site_logo = db.Column(db.Text)
     sponsor_uucc = db.Column(db.Text)
     sponsor_mobile_clinic = db.Column(db.Text)
+    google_sheet_webhook = db.Column(db.Text)
 
 def admin_required(fn):
     @wraps(fn)
@@ -108,6 +109,26 @@ def setting():
         db.session.add(item)
         db.session.commit()
     return item
+
+def sync_google_sheet(game, player, event):
+    """Send registration/status events to the configured Google Apps Script Web App."""
+    endpoint = setting().google_sheet_webhook
+    if not endpoint:
+        return
+    payload = {
+        "event": event, "game": game, "registration_id": player.id,
+        "name": player.name, "phone": player.phone, "game_id": player.game_id,
+        "whatsapp": player.whatsapp or "", "status": player.status,
+        "payment_proof": player.proof or "",
+        "registered_at": player.created_at.isoformat() if player.created_at else ""
+    }
+    try:
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=8) as response:
+            response.read()
+    except Exception as exc:
+        app.logger.warning("Google Sheets sync failed: %s", exc)
 
 def group_players(group_no):
     return Player.query.filter_by(status="confirmed", group_no=group_no).order_by(Player.name).all()
@@ -202,6 +223,7 @@ def register():
                         proof=proof_name, status="pending")
         db.session.add(player)
         db.session.commit()
+        sync_google_sheet("eFootball", player, "REGISTERED")
         flash("Your slot is booked and awaiting admin payment verification.", "success")
         return redirect(url_for("index"))
     return render_template("register.html", occupied=occupied, payment_qr=qr)
@@ -247,8 +269,10 @@ def freefire_register():
         else:
             proof_name = secure_filename(f"freefire_{datetime.utcnow().timestamp()}_{proof.filename}")
             proof.save(os.path.join(app.config["UPLOAD_FOLDER"], proof_name))
-        db.session.add(FreeFirePlayer(name=name, phone=phone, game_id=game_id, whatsapp=whatsapp, proof=proof_name, status="pending"))
+        player = FreeFirePlayer(name=name, phone=phone, game_id=game_id, whatsapp=whatsapp, proof=proof_name, status="pending")
+        db.session.add(player)
         db.session.commit()
+        sync_google_sheet("Free Fire", player, "REGISTERED")
         flash("Free Fire slot booked. Awaiting admin payment verification.", "success")
         return redirect(url_for("freefire"))
     return render_template("freefire_register.html", occupied=occupied, payment_qr=qr)
@@ -270,6 +294,7 @@ def admin_freefire_action(player_id, action):
         player.status = "rejected"
         flash(f"Free Fire registration rejected for {player.name}. Slot released.", "success")
     db.session.commit()
+    sync_google_sheet("Free Fire", player, "STATUS_UPDATED")
     return redirect(url_for("admin"))
 
 @app.route("/contact")
@@ -309,6 +334,19 @@ def admin():
     matches = Match.query.order_by(Match.id).all()
     groups = [{"number": n, "letter": chr(64+n), "standings": group_standings(n)} for n in range(1,9)]
     return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr, site_setting=setting(), freefire_players=FreeFirePlayer.query.order_by(FreeFirePlayer.created_at.asc()).all())
+
+@app.post("/admin/google-sheet")
+@admin_required
+def save_google_sheet():
+    endpoint = request.form.get("google_sheet_webhook", "").strip()
+    if endpoint and not endpoint.startswith("https://script.google.com/macros/s/"):
+        flash("Paste the Google Apps Script Web App URL (https://script.google.com/macros/s/...).", "error")
+        return redirect(url_for("admin"))
+    item = setting()
+    item.google_sheet_webhook = endpoint or None
+    db.session.commit()
+    flash("Google Sheets integration URL saved." if endpoint else "Google Sheets integration disconnected.", "success")
+    return redirect(url_for("admin"))
 
 @app.post("/admin/qr")
 @admin_required
@@ -383,6 +421,7 @@ def approve_player(player_id):
         return redirect(url_for("admin"))
     player.status = "confirmed"
     db.session.commit()
+    sync_google_sheet("eFootball", player, "STATUS_UPDATED")
     flash(f"Payment approved for {player.name}. Booking confirmed.", "success")
     return redirect(url_for("admin"))
 
@@ -395,6 +434,7 @@ def reject_player(player_id):
         return redirect(url_for("admin"))
     player.status = "rejected"
     db.session.commit()
+    sync_google_sheet("eFootball", player, "STATUS_UPDATED")
     flash(f"Booking rejected for {player.name}; slot released.", "success")
     return redirect(url_for("admin"))
 
@@ -503,7 +543,8 @@ with app.app_context():
     setting_additions = {
         "site_logo": "TEXT",
         "sponsor_uucc": "TEXT",
-        "sponsor_mobile_clinic": "TEXT"
+        "sponsor_mobile_clinic": "TEXT",
+        "google_sheet_webhook": "TEXT"
     }
     for column, definition in setting_additions.items():
         if column not in setting_cols:
