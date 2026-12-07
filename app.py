@@ -400,6 +400,8 @@ def save_google_sheet():
     item = setting()
     item.google_sheet_webhook = endpoint or None
     db.session.commit()
+    if endpoint:
+        sync_google_sheet(event="INITIAL_SYNC")
     flash("Google Sheets integration URL saved." if endpoint else "Google Sheets integration disconnected.", "success")
     return redirect(url_for("admin"))
 
@@ -502,6 +504,7 @@ def remove_player(player_id):
         return redirect(url_for("admin"))
     player.status = "removed"
     db.session.commit()
+    sync_google_sheet("eFootball", player, "PLAYER_REMOVED")
     flash(f"{player.name} removed. The slot is open again.", "success")
     return redirect(url_for("admin"))
 
@@ -524,6 +527,7 @@ def generate():
             db.session.add(Match(round_name=f"Group {i+1}", slot=slot,
                 player1_id=group[a].id, player2_id=group[b].id))
     db.session.commit()
+    sync_google_sheet(event="GROUPS_GENERATED")
     flash("8 groups created. Each group has 3 players; top player advances to quarter-finals.", "success")
     return redirect(url_for("admin"))
 
@@ -546,6 +550,7 @@ def update_group_standing(player_id):
         for attr, value in values.items():
             setattr(player, attr, value)
         db.session.commit()
+        sync_google_sheet(event="STANDINGS_UPDATED")
         flash(f"Group {player.group_no} standings updated for {player.name}.", "success")
     except (TypeError, ValueError):
         db.session.rollback()
@@ -570,6 +575,7 @@ def update_match(match_id):
     else: match.winner_id = None
     db.session.commit()
     advance_tournament()
+    sync_google_sheet(event="MATCH_RESULT_UPDATED")
     flash("Score saved. Tournament progression updated automatically when a round is complete.", "success")
     return redirect(url_for("admin"))
 
