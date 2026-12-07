@@ -407,9 +407,6 @@ with app.app_context():
     inspector = inspect(db.engine)
     cols = [c["name"] for c in inspector.get_columns("player")]
     additions = {
-        "site_logo": "TEXT",
-        "sponsor_uucc": "TEXT",
-        "sponsor_mobile_clinic": "TEXT",
         "group_no": "INTEGER",
         "played": "INTEGER NOT NULL DEFAULT 0",
         "wins": "INTEGER NOT NULL DEFAULT 0",
@@ -423,6 +420,16 @@ with app.app_context():
     for column, definition in additions.items():
         if column not in cols:
             db.session.execute(text(f"ALTER TABLE player ADD COLUMN {column} {definition}"))
+    # Branding fields belong to site_setting, not player.
+    setting_cols = [c["name"] for c in inspect(db.engine).get_columns("site_setting")]
+    setting_additions = {
+        "site_logo": "TEXT",
+        "sponsor_uucc": "TEXT",
+        "sponsor_mobile_clinic": "TEXT"
+    }
+    for column, definition in setting_additions.items():
+        if column not in setting_cols:
+            db.session.execute(text(f"ALTER TABLE site_setting ADD COLUMN {column} {definition}"))
     db.session.commit()
     # Carry forward registrations from the previous approval-based version.
     db.session.execute(text("UPDATE player SET status = :new WHERE status = :old"), {"new": "confirmed", "old": "approved"})
