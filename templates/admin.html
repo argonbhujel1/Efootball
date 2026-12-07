@@ -6,6 +6,21 @@
 {% if payment_qr %}<img class="payment-qr admin-qr" src="{{ payment_qr }}" alt="Current payment QR">{% endif %}
 <form method="post" action="/admin/qr" enctype="multipart/form-data"><label>QR image<input type="file" name="qr" accept=".png,.jpg,.jpeg,.webp" required></label><button class="button">Upload payment QR</button></form>
 
+<h2>Website logo &amp; main sponsors</h2>
+<p class="muted">Upload transparent PNG logos where possible. Images are stored in Cloudinary when configured.</p>
+<div class="branding-upload-grid">
+{% for key,label,field in [('site-logo','Website logo','site_logo'),('uucc','UUCC main sponsor','sponsor_uucc'),('mobile-clinic','Mobile Clinic main sponsor','sponsor_mobile_clinic')] %}
+<article class="match branding-upload">
+<h3>{{label}}</h3>
+{% if site_setting|attr(field) %}<img class="branding-preview" src="{{ site_setting|attr(field) }}" alt="{{label}}">{% else %}<p class="muted">No image uploaded</p>{% endif %}
+<form method="post" action="/admin/branding/{{key}}" enctype="multipart/form-data">
+<label>Choose image<input type="file" name="image" accept=".png,.jpg,.jpeg,.webp" required></label>
+<button class="small">Upload / replace</button>
+</form>
+</article>
+{% endfor %}
+</div>
+
 <h2>Bookings · {{ players|selectattr('status','equalto','confirmed')|list|length }} approved / 24 · {{ players|selectattr('status','equalto','pending')|list|length }} pending</h2>
 {% for p in players %}<article class="match"><b>{{p.name}}</b> · {{p.game_id}} · {{p.phone}}<p>Status: {{p.status}}{% if p.group_no %} · Group {{p.group_no}}{% endif %} {% if p.proof %}· <a target="_blank" href="{{ p.proof if p.proof.startswith('http') else url_for('static',filename='uploads/'+p.proof) }}">Payment proof</a>{% endif %}</p>
 {% if p.status == 'pending' %}
