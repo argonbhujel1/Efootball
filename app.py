@@ -4,9 +4,9 @@ from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.utils import secure_filename
+
 cloudinary_url = os.environ.get("CLOUDINARY_URL", "").strip()
 if cloudinary_url and not cloudinary_url.startswith("cloudinary://"):
-    # Ignore malformed dashboard URLs so the website can still start.
     cloudinary_url = None
     os.environ.pop("CLOUDINARY_URL", None)
 elif not cloudinary_url:
@@ -27,6 +27,8 @@ if os.environ.get("VERCEL") and not db_url:
 db_url = db_url or "sqlite:///tournament.db"
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
+if db_url.startswith("postgresql://"):
+    db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
 app.config["SQLALCHEMY_DATABASE_URI"] = db_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["UPLOAD_FOLDER"] = os.path.join("static", "uploads")
@@ -45,8 +47,9 @@ class Player(db.Model):
     phone = db.Column(db.String(30), nullable=False)
     game_id = db.Column(db.String(80), nullable=False)
     whatsapp = db.Column(db.String(30))
-    proof = db.Column(db.String(255))
-    status = db.Column(db.String(20), default="pending", nullable=False)
+    proof = db.Column(db.Text)
+    status = db.Column(db.String(20), default="confirmed", nullable=False)
+    group_no = db.Column(db.Integer)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 class Match(db.Model):
@@ -63,6 +66,10 @@ class Match(db.Model):
     p2 = db.relationship("Player", foreign_keys=[player2_id])
     winner = db.relationship("Player", foreign_keys=[winner_id])
 
+class SiteSetting(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    payment_qr = db.Column(db.Text)
+
 def admin_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -71,24 +78,77 @@ def admin_required(fn):
         return fn(*args, **kwargs)
     return wrapper
 
+def setting():
+    item = SiteSetting.query.first()
+    if not item:
+        item = SiteSetting(payment_qr=None)
+        db.session.add(item)
+        db.session.commit()
+    return item
+
+def group_players(group_no):
+    return Player.query.filter_by(status="confirmed", group_no=group_no).order_by(Player.name).all()
+
+def group_standings(group_no):
+    players = group_players(group_no)
+    stats = {p.id: {"player": p, "pts": 0, "gf": 0, "ga": 0, "gd": 0} for p in players}
+    for m in Match.query.filter_by(round_name=f"Group {group_no}", status="completed").all():
+        if m.player1_id not in stats or m.player2_id not in stats:
+            continue
+        a, b = stats[m.player1_id], stats[m.player2_id]
+        a["gf"] += m.score1; a["ga"] += m.score2
+        b["gf"] += m.score2; b["ga"] += m.score1
+        if m.score1 > m.score2: a["pts"] += 3
+        elif m.score2 > m.score1: b["pts"] += 3
+        else: a["pts"] += 1; b["pts"] += 1
+    for s in stats.values(): s["gd"] = s["gf"] - s["ga"]
+    return sorted(stats.values(), key=lambda s: (s["pts"], s["gd"], s["gf"], s["player"].name), reverse=True)
+
+def advance_tournament():
+    groups = list(range(1, 9))
+    group_matches = Match.query.filter(Match.round_name.like("Group %")).all()
+    if len(group_matches) == 24 and all(m.status == "completed" for m in group_matches):
+        if not Match.query.filter_by(round_name="Quarter-final").count():
+            winners = [group_standings(g)[0]["player"] for g in groups]
+            random.shuffle(winners)
+            for i in range(4):
+                db.session.add(Match(round_name="Quarter-final", slot=i+1,
+                    player1_id=winners[i*2].id, player2_id=winners[i*2+1].id))
+            db.session.commit()
+    qfs = Match.query.filter_by(round_name="Quarter-final").all()
+    if len(qfs) == 4 and all(m.status == "completed" for m in qfs):
+        if not Match.query.filter_by(round_name="Semi-final").count():
+            winners = [m.winner for m in sorted(qfs, key=lambda x:x.slot)]
+            for i in range(2):
+                db.session.add(Match(round_name="Semi-final", slot=i+1,
+                    player1_id=winners[i*2].id, player2_id=winners[i*2+1].id))
+            db.session.commit()
+    sfs = Match.query.filter_by(round_name="Semi-final").all()
+    if len(sfs) == 2 and all(m.status == "completed" for m in sfs):
+        if not Match.query.filter_by(round_name="Final").count():
+            winners = [m.winner for m in sorted(sfs, key=lambda x:x.slot)]
+            db.session.add(Match(round_name="Final", slot=1,
+                player1_id=winners[0].id, player2_id=winners[1].id))
+            db.session.commit()
+
 @app.context_processor
 def inject_settings():
     return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE)
 
 @app.route("/")
 def index():
-    approved = Player.query.filter_by(status="approved").count()
-    pending = Player.query.filter_by(status="pending").count()
+    confirmed = Player.query.filter_by(status="confirmed").count()
     matches = Match.query.order_by(Match.id).all()
-    return render_template("index.html", approved=approved, pending=pending, matches=matches)
+    qr = setting().payment_qr
+    return render_template("index.html", approved=confirmed, pending=0, matches=matches, payment_qr=qr)
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    approved = Player.query.filter_by(status="approved").count()
-    pending = Player.query.filter_by(status="pending").count()
+    occupied = Player.query.filter_by(status="confirmed").count()
+    qr = setting().payment_qr
     if request.method == "POST":
-        if approved + pending >= MAX_PLAYERS:
-            flash("All 24 registration requests are received. Please contact the organizer.", "error")
+        if occupied >= MAX_PLAYERS:
+            flash("All 24 slots are full.", "error")
             return redirect(url_for("register"))
         name = request.form.get("name", "").strip()
         phone = request.form.get("phone", "").strip()
@@ -111,23 +171,25 @@ def register():
                 uploaded = cloudinary.uploader.upload(proof, folder="uucc-efootball/payment-proofs", resource_type="image")
                 proof_name = uploaded["secure_url"]
             elif os.environ.get("VERCEL"):
-                flash("Payment screenshot storage is not configured. Please contact the organizer.", "error")
+                flash("Screenshot storage is not configured. Contact the organizer.", "error")
                 return redirect(url_for("register"))
             else:
                 proof_name = secure_filename(f"{datetime.utcnow().timestamp()}_{proof.filename}")
                 proof.save(os.path.join(app.config["UPLOAD_FOLDER"], proof_name))
         player = Player(name=name, phone=phone, game_id=game_id, whatsapp=whatsapp,
-                        proof=proof_name, status="pending")
+                        proof=proof_name, status="confirmed")
         db.session.add(player)
         db.session.commit()
-        flash("Registration submitted. Your slot is pending admin payment verification.", "success")
+        flash("Registration confirmed. Your slot is secured.", "success")
         return redirect(url_for("index"))
-    return render_template("register.html", occupied=approved + pending)
+    return render_template("register.html", occupied=occupied, payment_qr=qr)
 
 @app.route("/bracket")
 def bracket():
     matches = Match.query.order_by(Match.id).all()
-    return render_template("bracket.html", matches=matches)
+    groups = [{"number": n, "players": group_players(n), "standings": group_standings(n)} for n in range(1,9)]
+    champion = Match.query.filter_by(round_name="Final", status="completed").first()
+    return render_template("bracket.html", matches=matches, groups=groups, champion=champion.winner if champion else None)
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
@@ -135,7 +197,7 @@ def admin_login():
         username = os.environ.get("ADMIN_USERNAME")
         password = os.environ.get("ADMIN_PASSWORD")
         if not username or not password:
-            flash("Admin credentials are not configured. Contact the site administrator.", "error")
+            flash("Admin credentials are not configured.", "error")
             return render_template("login.html"), 503
         if request.form.get("username") == username and request.form.get("password") == password:
             session["admin"] = True
@@ -151,42 +213,69 @@ def admin_logout():
 @app.route("/admin")
 @admin_required
 def admin():
-    players = Player.query.order_by(Player.created_at.desc()).all()
+    players = Player.query.order_by(Player.created_at.asc()).all()
     matches = Match.query.order_by(Match.id).all()
-    return render_template("admin.html", players=players, matches=matches)
+    groups = [{"number": n, "standings": group_standings(n)} for n in range(1,9)]
+    return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr)
 
-@app.post("/admin/player/<int:player_id>/<action>")
+@app.post("/admin/qr")
 @admin_required
-def player_action(player_id, action):
-    player = Player.query.get_or_404(player_id)
-    if action == "approve":
-        if Player.query.filter_by(status="approved").count() >= MAX_PLAYERS:
-            flash("24 confirmed slots are already full.", "error")
-        else:
-            player.status = "approved"
-            flash(f"{player.name} approved.", "success")
-    elif action == "reject":
-        player.status = "rejected"
-        flash(f"{player.name} rejected.", "success")
+def upload_qr():
+    file = request.files.get("qr")
+    if not file or not file.filename:
+        flash("Choose a QR image first.", "error")
+        return redirect(url_for("admin"))
+    ext = file.filename.rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED:
+        flash("QR must be PNG, JPG or WEBP.", "error")
+        return redirect(url_for("admin"))
+    if cloudinary_url:
+        url = cloudinary.uploader.upload(file, folder="uucc-efootball/payment-qr", resource_type="image")["secure_url"]
+    elif os.environ.get("VERCEL"):
+        flash("Cloudinary is not configured, so QR upload is unavailable.", "error")
+        return redirect(url_for("admin"))
+    else:
+        name = secure_filename(f"payment_qr_{datetime.utcnow().timestamp()}.{ext}")
+        file.save(os.path.join(app.config["UPLOAD_FOLDER"], name))
+        url = url_for("static", filename="uploads/" + name)
+    item = setting()
+    item.payment_qr = url
     db.session.commit()
+    flash("Payment QR updated and now visible on the registration page.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/player/<int:player_id>/remove")
+@admin_required
+def remove_player(player_id):
+    player = Player.query.get_or_404(player_id)
+    if Match.query.filter((Match.player1_id == player.id) | (Match.player2_id == player.id)).count():
+        flash("Cannot remove a player after fixtures are generated. Clear tournament fixtures first.", "error")
+        return redirect(url_for("admin"))
+    player.status = "removed"
+    db.session.commit()
+    flash(f"{player.name} removed. The slot is open again.", "success")
     return redirect(url_for("admin"))
 
 @app.post("/admin/generate")
 @admin_required
 def generate():
-    if Player.query.filter_by(status="approved").count() != MAX_PLAYERS:
-        flash("You need exactly 24 approved players before generating the bracket.", "error")
+    players = Player.query.filter_by(status="confirmed").order_by(Player.created_at.asc()).all()
+    if len(players) != MAX_PLAYERS:
+        flash("You need exactly 24 confirmed players before generating groups.", "error")
         return redirect(url_for("admin"))
     if Match.query.count():
-        flash("A bracket already exists. Clear it before generating another.", "error")
+        flash("Fixtures already exist.", "error")
         return redirect(url_for("admin"))
-    players = Player.query.filter_by(status="approved").all()
     random.shuffle(players)
     for i in range(8):
-        db.session.add(Match(round_name="Preliminary", slot=i+1,
-                             player1_id=players[i*2].id, player2_id=players[i*2+1].id))
+        group = players[i*3:(i+1)*3]
+        for p in group: p.group_no = i+1
+        pairs = [(0,1),(0,2),(1,2)]
+        for slot, (a,b) in enumerate(pairs, 1):
+            db.session.add(Match(round_name=f"Group {i+1}", slot=slot,
+                player1_id=group[a].id, player2_id=group[b].id))
     db.session.commit()
-    flash("Preliminary fixtures generated. Eight players have first-round byes.", "success")
+    flash("8 groups created. Each group has 3 players; top player advances to quarter-finals.", "success")
     return redirect(url_for("admin"))
 
 @app.post("/admin/match/<int:match_id>")
@@ -195,20 +284,30 @@ def update_match(match_id):
     match = Match.query.get_or_404(match_id)
     try:
         s1, s2 = int(request.form.get("score1")), int(request.form.get("score2"))
-        if s1 < 0 or s2 < 0 or s1 == s2:
-            raise ValueError()
+        if s1 < 0 or s2 < 0: raise ValueError()
+        if match.round_name != "Group" and match.round_name[:6] != "Group " and s1 == s2: raise ValueError()
     except (TypeError, ValueError):
-        flash("Enter valid non-negative scores. Draws are not allowed in knockout matches.", "error")
+        flash("Enter valid scores. Knockout matches cannot end in a draw.", "error")
         return redirect(url_for("admin"))
     match.score1, match.score2 = s1, s2
-    match.winner_id = match.player1_id if s1 > s2 else match.player2_id
     match.status = "completed"
+    if s1 > s2: match.winner_id = match.player1_id
+    elif s2 > s1: match.winner_id = match.player2_id
+    else: match.winner_id = None
     db.session.commit()
-    flash("Match result saved. Admin must arrange the next round manually.", "success")
+    advance_tournament()
+    flash("Score saved. Tournament progression updated automatically when a round is complete.", "success")
     return redirect(url_for("admin"))
 
 with app.app_context():
     db.create_all()
+    # Safe additive migration for databases created by the previous version.
+    from sqlalchemy import inspect, text
+    inspector = inspect(db.engine)
+    cols = [c["name"] for c in inspector.get_columns("player")]
+    if "group_no" not in cols:
+        db.session.execute(text("ALTER TABLE player ADD COLUMN group_no INTEGER"))
+        db.session.commit()
 
 if __name__ == "__main__":
     app.run(debug=True)
