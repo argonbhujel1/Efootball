@@ -1,3 +1,81 @@
-{% extends "base.html" %}{% block content %}<section class="formwrap wide"><div class="eyebrow">LIVE TOURNAMENT</div><h1>Groups & knockout</h1>{% if groups and groups[0].players %}<div class="group-grid">{% for g in groups %}<article class="match"><h2>Group {{g.number}}</h2>{% for p in g.players %}<p>{{p.name}} · {{p.game_id}}</p>{% endfor %}<table class="standings"><tr><th>Player</th><th>Pts</th><th>GD</th></tr>{% for s in g.standings %}<tr><td>{{s.player.name}}</td><td>{{s.pts}}</td><td>{{s.gd}}</td></tr>{% endfor %}</table></article>{% endfor %}</div>{% else %}<p>Groups will be published after all 24 slots are filled and the admin generates the draw.</p>{% endif %}
-<h2>Knockout rounds</h2>{% for round in ['Quarter-final','Semi-final','Final'] %}<h3>{{round}}</h3>{% for m in matches if m.round_name == round %}<article class="match"><p>{{m.p1.name if m.p1 else 'TBD'}} <b>vs</b> {{m.p2.name if m.p2 else 'TBD'}}</p><p>{% if m.status == 'completed' %}{{m.score1}} - {{m.score2}} · Winner: {{m.winner.name}}{% else %}Awaiting result{% endif %}</p></article>{% else %}<p class="muted">Not reached yet.</p>{% endfor %}{% endfor %}
-{% if champion %}<section class="notice"><b>TOURNAMENT CHAMPION</b><h2>{{champion.name}}</h2></section>{% endif %}</section>{% endblock %}
+{% extends "base.html" %}
+{% block content %}
+<section class="formwrap wide bracket-page">
+  <div class="eyebrow">LIVE TOURNAMENT</div>
+  <h1>Groups & knockout</h1>
+
+  {% if groups and groups[0].players %}
+  <div class="group-grid">
+    {% for g in groups %}
+    <article class="match group-card">
+      <h2>Group {{ g.number }}</h2>
+      <div class="table-scroll">
+        <table class="standings">
+          <thead><tr><th>#</th><th>Player</th><th>Pts</th><th>GD</th><th>GF</th><th>GA</th></tr></thead>
+          <tbody>
+          {% for s in g.standings %}
+          <tr class="{% if loop.first and s.pts + s.gf + s.ga > 0 %}qualifier{% endif %}">
+            <td>{{ loop.index }}</td><td class="player-cell">{{ s.player.name }}<small>{{ s.player.game_id }}</small></td>
+            <td>{{ s.pts }}</td><td>{{ s.gd }}</td><td>{{ s.gf }}</td><td>{{ s.ga }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="muted">Waiting for players</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <h3 class="table-heading">Group fixtures</h3>
+      <div class="table-scroll">
+        <table class="standings fixture-table">
+          <thead><tr><th>Match</th><th>Home</th><th>Score</th><th>Away</th><th>Status</th></tr></thead>
+          <tbody>
+          {% for m in matches if m.round_name == 'Group ' ~ g.number %}
+          <tr>
+            <td>{{ m.slot }}</td>
+            <td>{{ m.p1.name if m.p1 else 'TBD' }}</td>
+            <td class="score-cell">{% if m.status == 'completed' %}{{ m.score1 }} - {{ m.score2 }}{% else %}vs{% endif %}</td>
+            <td>{{ m.p2.name if m.p2 else 'TBD' }}</td>
+            <td>{{ 'FT' if m.status == 'completed' else 'Upcoming' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="muted">Fixtures not generated yet</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>Groups will be published after all 24 slots are filled and the admin generates the draw.</p>
+  {% endif %}
+
+  <h2 class="section-heading">Knockout bracket</h2>
+  {% for round in ['Quarter-final','Semi-final','Final'] %}
+    <h3>{{ round }}</h3>
+    <div class="table-scroll">
+      <table class="standings knockout-table">
+        <thead><tr><th>Match</th><th>Player 1</th><th>Score</th><th>Player 2</th><th>Winner</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for m in matches if m.round_name == round %}
+          <tr>
+            <td>{{ m.slot }}</td>
+            <td>{{ m.p1.name if m.p1 else 'TBD' }}</td>
+            <td class="score-cell">{% if m.status == 'completed' %}{{ m.score1 }} - {{ m.score2 }}{% else %}vs{% endif %}</td>
+            <td>{{ m.p2.name if m.p2 else 'TBD' }}</td>
+            <td>{{ m.winner.name if m.winner else '—' }}</td>
+            <td>{{ 'FT' if m.status == 'completed' else 'Upcoming' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="muted">Not reached yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endfor %}
+
+  {% if champion %}
+  <section class="notice"><b>TOURNAMENT CHAMPION</b><h2>{{ champion.name }}</h2></section>
+  {% endif %}
+</section>
+{% endblock %}
