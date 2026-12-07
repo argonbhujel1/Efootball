@@ -4,6 +4,8 @@ from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.utils import secure_filename
+import cloudinary
+import cloudinary.uploader
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-secret-before-deploy")
@@ -14,6 +16,9 @@ app.config["SQLALCHEMY_DATABASE_URI"] = db_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["UPLOAD_FOLDER"] = os.path.join("static", "uploads")
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+cloudinary_url = os.environ.get("CLOUDINARY_URL")
+if cloudinary_url:
+    cloudinary.config(cloudinary_url=cloudinary_url)
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 db = SQLAlchemy(app)
 
@@ -88,8 +93,15 @@ def register():
             if ext not in ALLOWED:
                 flash("Payment proof must be PNG, JPG or WEBP.", "error")
                 return redirect(url_for("register"))
-            proof_name = secure_filename(f"{datetime.utcnow().timestamp()}_{proof.filename}")
-            proof.save(os.path.join(app.config["UPLOAD_FOLDER"], proof_name))
+            if cloudinary_url:
+                uploaded = cloudinary.uploader.upload(proof, folder="uucc-efootball/payment-proofs", resource_type="image")
+                proof_name = uploaded["secure_url"]
+            elif os.environ.get("VERCEL"):
+                flash("Payment screenshot storage is not configured. Please contact the organizer.", "error")
+                return redirect(url_for("register"))
+            else:
+                proof_name = secure_filename(f"{datetime.utcnow().timestamp()}_{proof.filename}")
+                proof.save(os.path.join(app.config["UPLOAD_FOLDER"], proof_name))
         player = Player(name=name, phone=phone, game_id=game_id, whatsapp=whatsapp,
                         proof=proof_name, status="pending")
         db.session.add(player)
