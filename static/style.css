@@ -15,3 +15,15 @@
 .score-cell{font-weight:900;color:var(--lime);white-space:nowrap}
 .knockout-table{margin-bottom:22px}
 @media(max-width:650px){.bracket-page{padding-left:0;padding-right:0}.bracket-page>.eyebrow,.bracket-page>h1,.bracket-page>p,.bracket-page>.section-heading,.bracket-page>h3,.bracket-page>.notice{margin-left:14px;margin-right:14px}.group-grid{padding:0 10px}.standings{font-size:11px}.standings th,.standings td{padding:7px 6px}}
+
+/* Responsive manual standings editor */
+.admin-group{margin:18px 0;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.admin-group h3{margin:4px 0 12px}
+.admin-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.admin-standings{min-width:900px;margin:0}
+.admin-standings th,.admin-standings td{padding:7px 6px}
+.admin-standings input{width:58px;min-width:58px;padding:8px 5px;text-align:center;font-size:12px}
+.admin-standings .admin-player{min-width:130px;font-weight:700;color:var(--text)}
+.admin-player small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.admin-standings button{white-space:nowrap}
+@media(max-width:650px){.admin-page{padding-left:0;padding-right:0}.admin-page>.eyebrow,.admin-page>h1,.admin-page>h2,.admin-page>p,.admin-page>a{margin-left:14px;margin-right:14px}.admin-group{margin:14px 10px;padding:10px}.admin-table-wrap{margin:0}.admin-standings{font-size:11px}}
