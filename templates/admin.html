@@ -35,7 +35,7 @@
 <p class="muted">Every statistic is editable manually. Save each player row; the public bracket table will update immediately. Negative values are allowed only for GD.</p>
 {% for g in groups %}
 <section class="admin-group" id="group-{{g.number}}">
-<h3>Group {{g.number}}</h3>
+<h3>Group {{g.letter}}</h3>
 {% if g.standings %}
 {% for s in g.standings %}<form id="standing-{{s.player.id}}" method="post" action="/admin/group-standing/{{s.player.id}}"></form>{% endfor %}
 <div class="admin-table-wrap">
