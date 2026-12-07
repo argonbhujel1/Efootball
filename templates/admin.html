@@ -6,9 +6,12 @@
 {% if payment_qr %}<img class="payment-qr admin-qr" src="{{ payment_qr }}" alt="Current payment QR">{% endif %}
 <form method="post" action="/admin/qr" enctype="multipart/form-data"><label>QR image<input type="file" name="qr" accept=".png,.jpg,.jpeg,.webp" required></label><button class="button">Upload payment QR</button></form>
 
-<h2>Players · {{ players|selectattr('status','equalto','confirmed')|list|length }}/24 confirmed</h2>
+<h2>Bookings · {{ players|selectattr('status','equalto','confirmed')|list|length }} approved / 24 · {{ players|selectattr('status','equalto','pending')|list|length }} pending</h2>
 {% for p in players %}<article class="match"><b>{{p.name}}</b> · {{p.game_id}} · {{p.phone}}<p>Status: {{p.status}}{% if p.group_no %} · Group {{p.group_no}}{% endif %} {% if p.proof %}· <a target="_blank" href="{{ p.proof if p.proof.startswith('http') else url_for('static',filename='uploads/'+p.proof) }}">Payment proof</a>{% endif %}</p>
-{% if p.status == 'confirmed' %}<form class="inline" method="post" action="/admin/player/{{p.id}}/remove" onsubmit="return confirm('Remove this player and reopen the slot?')"><button class="small danger">Remove player</button></form>{% endif %}</article>{% else %}<p>No registrations yet.</p>{% endfor %}
+{% if p.status == 'pending' %}
+<form class="inline" method="post" action="/admin/player/{{p.id}}/approve"><button class="small">Approve payment</button></form>
+<form class="inline" method="post" action="/admin/player/{{p.id}}/reject" onsubmit="return confirm('Reject this booking and release the slot?')"><button class="small danger">Reject</button></form>
+{% elif p.status == 'confirmed' %}<form class="inline" method="post" action="/admin/player/{{p.id}}/remove" onsubmit="return confirm('Remove this player and reopen the slot?')"><button class="small danger">Remove player</button></form>{% endif %}</article>{% else %}<p>No registrations yet.</p>{% endfor %}
 
 <h2>Generate group stage</h2><p class="muted">Exactly 24 confirmed players are divided into 8 groups of 3. Each group plays 3 matches.</p>
 <form method="post" action="/admin/generate"><button class="button" {% if players|selectattr('status','equalto','confirmed')|list|length != 24 %}disabled{% endif %}>Generate 8 groups</button></form>
