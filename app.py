@@ -110,25 +110,80 @@ def setting():
         db.session.commit()
     return item
 
-def sync_google_sheet(game, player, event):
-    """Send registration/status events to the configured Google Apps Script Web App."""
+def sync_google_sheet(game=None, player=None, event="SYNC"):
+    """Publish a complete snapshot of both tournaments to the connected Google Sheet."""
     endpoint = setting().google_sheet_webhook
     if not endpoint:
         return
-    payload = {
-        "event": event, "game": game, "registration_id": player.id,
-        "name": player.name, "phone": player.phone, "game_id": player.game_id,
-        "whatsapp": player.whatsapp or "", "status": player.status,
-        "payment_proof": player.proof or "",
-        "registered_at": player.created_at.isoformat() if player.created_at else ""
-    }
     try:
+        efootball = Player.query.order_by(Player.created_at.asc()).all()
+        freefire = FreeFirePlayer.query.order_by(FreeFirePlayer.created_at.asc()).all()
+        matches = Match.query.order_by(Match.id.asc()).all()
+        efootball_rows = [{
+            "Registration ID": p.id, "Name": p.name, "Phone": p.phone,
+            "WhatsApp": p.whatsapp or "", "eFootball Game ID": p.game_id,
+            "Payment Proof": p.proof or "", "Payment Status": p.status,
+            "Group": ("Group " + chr(64+p.group_no)) if p.group_no else "",
+            "Registered At": p.created_at.isoformat() if p.created_at else ""
+        } for p in efootball]
+        freefire_rows = [{
+            "Registration ID": p.id, "Name": p.name, "Phone": p.phone,
+            "WhatsApp": p.whatsapp or "", "Free Fire UID": p.game_id,
+            "Payment Proof": p.proof or "", "Payment Status": p.status,
+            "Registered At": p.created_at.isoformat() if p.created_at else ""
+        } for p in freefire]
+        match_rows = [{
+            "Match ID": m.id, "Stage": m.round_name, "Match": m.slot,
+            "Player 1": m.p1.name if m.p1 else "TBD",
+            "Player 1 Game ID": m.p1.game_id if m.p1 else "",
+            "Player 2": m.p2.name if m.p2 else "TBD",
+            "Player 2 Game ID": m.p2.game_id if m.p2 else "",
+            "Score 1": m.score1 if m.score1 is not None else "",
+            "Score 2": m.score2 if m.score2 is not None else "",
+            "Winner": m.winner.name if m.winner else "",
+            "Status": m.status
+        } for m in matches]
+        standing_rows = []
+        for group_no in range(1, 9):
+            for rank, item in enumerate(group_standings(group_no), 1):
+                p = item["player"]
+                standing_rows.append({
+                    "Group": "Group " + chr(64+group_no), "Rank": rank,
+                    "Player": p.name, "Game ID": p.game_id,
+                    "Played": p.played, "Wins": p.wins, "Draws": p.draws,
+                    "Losses": p.losses, "Points": p.points,
+                    "Goals For": p.goals_for, "Goals Against": p.goals_against,
+                    "Goal Difference": p.goal_difference
+                })
+        final_match = Match.query.filter_by(round_name="Final", status="completed").first()
+        summary_rows = [
+            {"Metric": "eFootball confirmed", "Value": Player.query.filter_by(status="confirmed").count()},
+            {"Metric": "eFootball pending", "Value": Player.query.filter_by(status="pending").count()},
+            {"Metric": "eFootball total registrations", "Value": len(efootball)},
+            {"Metric": "Free Fire confirmed", "Value": FreeFirePlayer.query.filter_by(status="confirmed").count()},
+            {"Metric": "Free Fire pending", "Value": FreeFirePlayer.query.filter_by(status="pending").count()},
+            {"Metric": "Free Fire total registrations", "Value": len(freefire)},
+            {"Metric": "eFootball champion", "Value": final_match.winner.name if final_match and final_match.winner else "Not decided"},
+            {"Metric": "eFootball prize (NPR)", "Value": FIRST_PRIZE},
+            {"Metric": "Free Fire prize (NPR)", "Value": FREEFIRE_FIRST_PRIZE},
+            {"Metric": "Last sync event", "Value": event}
+        ]
+        payload = {
+            "event": event, "updated_at": datetime.utcnow().isoformat() + "Z",
+            "sheets": {
+                "eFootball Registrations": efootball_rows,
+                "Free Fire Registrations": freefire_rows,
+                "Groups & Standings": standing_rows,
+                "Matches & Results": match_rows,
+                "Tournament Summary": summary_rows
+            }
+        }
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(endpoint, data=data, headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=8) as response:
+        with urllib.request.urlopen(req, timeout=15) as response:
             response.read()
     except Exception as exc:
-        app.logger.warning("Google Sheets sync failed: %s", exc)
+        app.logger.warning("Google Sheets full sync failed: %s", exc)
 
 def group_players(group_no):
     return Player.query.filter_by(status="confirmed", group_no=group_no).order_by(Player.name).all()
