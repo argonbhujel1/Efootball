@@ -22,7 +22,7 @@
 </div>
 
 <h2>Bookings · {{ players|selectattr('status','equalto','confirmed')|list|length }} approved / 24 · {{ players|selectattr('status','equalto','pending')|list|length }} pending</h2>
-{% for p in players %}<article class="match"><b>{{p.name}}</b> · {{p.game_id}} · {{p.phone}}<p>Status: {{p.status}}{% if p.group_no %} · Group {{p.group_no}}{% endif %} {% if p.proof %}· <a target="_blank" href="{{ p.proof if p.proof.startswith('http') else url_for('static',filename='uploads/'+p.proof) }}">Payment proof</a>{% endif %}</p>
+{% for p in players %}<article class="match"><b>{{p.name}}</b><p>eFootball ID: {{p.game_id}}</p><p>Phone number: <a href="tel:{{p.phone}}">{{p.phone}}</a></p><p>WhatsApp number: {% if p.whatsapp %}<a href="https://wa.me/{{ p.whatsapp|replace('+','')|replace(' ','')|replace('-','') }}" target="_blank" rel="noopener">{{p.whatsapp}}</a>{% else %}Not provided{% endif %}</p><p>Status: {{p.status}}{% if p.group_no %} · Group {{p.group_no}}{% endif %} {% if p.proof %}· <a target="_blank" href="{{ p.proof if p.proof.startswith('http') else url_for('static',filename='uploads/'+p.proof) }}">Payment proof</a>{% endif %}</p>
 {% if p.status == 'pending' %}
 <form class="inline" method="post" action="/admin/player/{{p.id}}/approve"><button class="small">Approve payment</button></form>
 <form class="inline" method="post" action="/admin/player/{{p.id}}/reject" onsubmit="return confirm('Reject this booking and release the slot?')"><button class="small danger">Reject</button></form>
