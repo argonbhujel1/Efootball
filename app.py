@@ -308,6 +308,11 @@ with app.app_context():
     if "group_no" not in cols:
         db.session.execute(text("ALTER TABLE player ADD COLUMN group_no INTEGER"))
         db.session.commit()
+    # Carry forward registrations from the previous approval-based version.
+    db.session.execute(text("UPDATE player SET status = :new WHERE status IN (:old1, :old2)"), {"new": "confirmed", "old1": "approved", "old2": "pending"})
+    if db.engine.dialect.name == "postgresql":
+        db.session.execute(text("ALTER TABLE player ALTER COLUMN proof TYPE TEXT"))
+    db.session.commit()
 
 if __name__ == "__main__":
     app.run(debug=True)
