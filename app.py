@@ -4,6 +4,15 @@ from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.utils import secure_filename
+cloudinary_url = os.environ.get("CLOUDINARY_URL", "").strip()
+if cloudinary_url and not cloudinary_url.startswith("cloudinary://"):
+    # Ignore malformed dashboard URLs so the website can still start.
+    cloudinary_url = None
+    os.environ.pop("CLOUDINARY_URL", None)
+elif not cloudinary_url:
+    cloudinary_url = None
+    os.environ.pop("CLOUDINARY_URL", None)
+
 import cloudinary
 import cloudinary.uploader
 
@@ -22,7 +31,6 @@ app.config["SQLALCHEMY_DATABASE_URI"] = db_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["UPLOAD_FOLDER"] = os.path.join("static", "uploads")
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
-cloudinary_url = os.environ.get("CLOUDINARY_URL")
 if cloudinary_url:
     cloudinary.config(cloudinary_url=cloudinary_url)
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
