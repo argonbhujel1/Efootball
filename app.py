@@ -8,8 +8,14 @@ import cloudinary
 import cloudinary.uploader
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-secret-before-deploy")
-db_url = os.environ.get("DATABASE_URL", "sqlite:///tournament.db")
+secret_key = os.environ.get("SECRET_KEY")
+if os.environ.get("VERCEL") and not secret_key:
+    raise RuntimeError("Set SECRET_KEY in Vercel Project Environment Variables.")
+app.config["SECRET_KEY"] = secret_key or "local-development-only-change-me"
+db_url = os.environ.get("DATABASE_URL")
+if os.environ.get("VERCEL") and not db_url:
+    raise RuntimeError("Set DATABASE_URL to your Neon PostgreSQL connection string in Vercel.")
+db_url = db_url or "sqlite:///tournament.db"
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
 app.config["SQLALCHEMY_DATABASE_URI"] = db_url
@@ -118,8 +124,11 @@ def bracket():
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
-        username = os.environ.get("ADMIN_USERNAME", "admin")
-        password = os.environ.get("ADMIN_PASSWORD", "change-me-now")
+        username = os.environ.get("ADMIN_USERNAME")
+        password = os.environ.get("ADMIN_PASSWORD")
+        if not username or not password:
+            flash("Admin credentials are not configured. Contact the site administrator.", "error")
+            return render_template("login.html"), 503
         if request.form.get("username") == username and request.form.get("password") == password:
             session["admin"] = True
             return redirect(url_for("admin"))
