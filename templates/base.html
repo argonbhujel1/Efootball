@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title or 'UUCC eFootball Championship' }}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
-<nav><a class="brand" href="/">{% if site_setting and site_setting.site_logo %}<img class="nav-site-logo" src="{{ site_setting.site_logo }}" alt="Site logo">{% endif %}UUCC<span> / ESPORTS</span></a><div><a href="/bracket">Bracket</a><a href="/register">Register</a><a href="/admin">Admin</a></div></nav>
+<nav><a class="brand" href="/">{% if site_setting and site_setting.site_logo %}<img class="nav-site-logo" src="{{ site_setting.site_logo }}" alt="Site logo">{% endif %}UUCC<span> / ESPORTS</span></a><div><a href="/bracket">Bracket</a><a href="/register">Register</a><a href="/contact">Contact</a><a href="/admin">Admin</a></div></nav>
 <main>{% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{category}}">{{message}}</div>{% endfor %}{% endwith %}{% block content %}{% endblock %}</main>
 <footer class="sponsor-footer">
   <span class="footer-presented">MAIN SPONSORS &amp; ORGANIZER</span>
