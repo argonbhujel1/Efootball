@@ -2,6 +2,12 @@
 {% block content %}
 <section class="formwrap wide admin-page">
 <div class="eyebrow">CONTROL ROOM</div><h1>Admin dashboard</h1><a href="/admin/logout">Log out</a>
+<h2>Google Sheets integration</h2>
+<p class="muted">Paste your Google Apps Script Web App URL. New registrations and later payment approval/rejection updates will be sent to your spreadsheet.</p>
+<form method="post" action="/admin/google-sheet">
+<label>Apps Script Web App URL<input type="url" name="google_sheet_webhook" value="{{ site_setting.google_sheet_webhook or '' }}" placeholder="https://script.google.com/macros/s/.../exec"></label>
+<button class="button">Save Google Sheets URL</button>
+</form>
 <h2>Payment QR</h2><p class="muted">Upload or replace the QR. It will appear on the public registration page.</p>
 {% if payment_qr %}<img class="payment-qr admin-qr" src="{{ payment_qr }}" alt="Current payment QR">{% endif %}
 <form method="post" action="/admin/qr" enctype="multipart/form-data"><label>QR image<input type="file" name="qr" accept=".png,.jpg,.jpeg,.webp" required></label><button class="button">Upload payment QR</button></form>
