@@ -27,3 +27,16 @@
 .admin-player small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
 .admin-standings button{white-space:nowrap}
 @media(max-width:650px){.admin-page{padding-left:0;padding-right:0}.admin-page>.eyebrow,.admin-page>h1,.admin-page>h2,.admin-page>p,.admin-page>a{margin-left:14px;margin-right:14px}.admin-group{margin:14px 10px;padding:10px}.admin-table-wrap{margin:0}.admin-standings{font-size:11px}}
+
+/* Footer brand and sponsor logos */
+.nav-site-logo{height:30px;width:auto;max-width:92px;object-fit:contain;vertical-align:middle;margin-right:9px}
+.sponsor-footer{display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 16px}
+.footer-brand-row{display:flex;align-items:center;justify-content:center;gap:clamp(14px,4vw,34px);flex-wrap:wrap;width:100%}
+.footer-site-logo{width:auto;height:54px;max-width:150px;object-fit:contain}
+.footer-sponsor-logo{width:auto;height:48px;max-width:min(30vw,145px);object-fit:contain}
+.footer-sponsor-name{font-size:clamp(15px,3vw,22px);letter-spacing:1px}
+.branding-upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.branding-upload{min-width:0}
+.branding-preview{display:block;max-width:100%;width:100%;height:90px;object-fit:contain;background:#fff;border-radius:8px;padding:8px;margin:10px 0}
+.branding-upload form{display:grid;gap:10px}
+@media(max-width:520px){.footer-site-logo{height:44px}.footer-sponsor-logo{height:40px}.footer-brand-row{gap:12px}.nav-site-logo{height:25px}}
