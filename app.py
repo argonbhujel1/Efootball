@@ -146,7 +146,8 @@ def index():
     booked = Player.query.filter(Player.status.in_(["pending", "confirmed"])).count()
     matches = Match.query.order_by(Match.id).all()
     qr = setting().payment_qr
-    return render_template("index.html", approved=confirmed, pending=Player.query.filter_by(status="pending").count(), booked=booked, matches=matches, payment_qr=qr)
+    players = Player.query.filter(Player.status.in_(["pending", "confirmed"])).order_by(Player.created_at.asc()).all()
+    return render_template("index.html", approved=confirmed, pending=Player.query.filter_by(status="pending").count(), booked=booked, matches=matches, payment_qr=qr, players=players)
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
@@ -193,10 +194,14 @@ def register():
         return redirect(url_for("index"))
     return render_template("register.html", occupied=occupied, payment_qr=qr)
 
+@app.route("/contact")
+def contact():
+    return render_template("contact.html")
+
 @app.route("/bracket")
 def bracket():
     matches = Match.query.order_by(Match.id).all()
-    groups = [{"number": n, "players": group_players(n), "standings": group_standings(n)} for n in range(1,9)]
+    groups = [{"number": n, "letter": chr(64+n), "players": group_players(n), "standings": group_standings(n)} for n in range(1,9)]
     champion = Match.query.filter_by(round_name="Final", status="completed").first()
     return render_template("bracket.html", matches=matches, groups=groups, champion=champion.winner if champion else None)
 
@@ -224,7 +229,7 @@ def admin_logout():
 def admin():
     players = Player.query.order_by(Player.created_at.asc()).all()
     matches = Match.query.order_by(Match.id).all()
-    groups = [{"number": n, "standings": group_standings(n)} for n in range(1,9)]
+    groups = [{"number": n, "letter": chr(64+n), "standings": group_standings(n)} for n in range(1,9)]
     return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr, site_setting=setting())
 
 @app.post("/admin/qr")
@@ -337,7 +342,7 @@ def generate():
     if Match.query.count():
         flash("Fixtures already exist.", "error")
         return redirect(url_for("admin"))
-    random.shuffle(players)
+    # Registration order: first 3 confirmed players in A, next 3 in B, and so on.
     for i in range(8):
         group = players[i*3:(i+1)*3]
         for p in group: p.group_no = i+1
