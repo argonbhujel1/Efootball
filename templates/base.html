@@ -1,4 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title or 'UUCC eFootball Championship' }}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
-<nav><a class="brand" href="/">UUCC<span> / ESPORTS</span></a><div><a href="/bracket">Bracket</a><a href="/register">Register</a><a href="/admin">Admin</a></div></nav>
+<nav><a class="brand" href="/">{% if site_setting and site_setting.site_logo %}<img class="nav-site-logo" src="{{ site_setting.site_logo }}" alt="Site logo">{% endif %}UUCC<span> / ESPORTS</span></a><div><a href="/bracket">Bracket</a><a href="/register">Register</a><a href="/admin">Admin</a></div></nav>
 <main>{% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{category}}">{{message}}</div>{% endfor %}{% endwith %}{% block content %}{% endblock %}</main>
-<footer><span class="footer-presented">PRESENTED BY</span><strong>UUCC <span class="footer-amp">&amp;</span> MOBILE CLINIC</strong><span class="footer-tagline">PLAY · COMPETE · WIN</span></footer></body></html>
+<footer class="sponsor-footer">
+  <span class="footer-presented">MAIN SPONSORS &amp; ORGANIZER</span>
+  <div class="footer-brand-row">
+    {% if site_setting and site_setting.site_logo %}<img class="footer-site-logo" src="{{ site_setting.site_logo }}" alt="Tournament website logo">{% endif %}
+    {% if site_setting and site_setting.sponsor_uucc %}<img class="footer-sponsor-logo" src="{{ site_setting.sponsor_uucc }}" alt="UUCC sponsor logo">{% else %}<strong class="footer-sponsor-name">UUCC</strong>{% endif %}
+    <span class="footer-amp">&amp;</span>
+    {% if site_setting and site_setting.sponsor_mobile_clinic %}<img class="footer-sponsor-logo" src="{{ site_setting.sponsor_mobile_clinic }}" alt="Mobile Clinic sponsor logo">{% else %}<strong class="footer-sponsor-name">MOBILE CLINIC</strong>{% endif %}
+  </div>
+  <span class="footer-tagline">PLAY · COMPETE · WIN</span>
+</footer></body></html>
