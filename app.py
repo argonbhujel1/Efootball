@@ -77,6 +77,9 @@ class Match(db.Model):
 class SiteSetting(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     payment_qr = db.Column(db.Text)
+    site_logo = db.Column(db.Text)
+    sponsor_uucc = db.Column(db.Text)
+    sponsor_mobile_clinic = db.Column(db.Text)
 
 def admin_required(fn):
     @wraps(fn)
@@ -135,7 +138,7 @@ def advance_tournament():
 
 @app.context_processor
 def inject_settings():
-    return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE)
+    return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE, site_setting=setting())
 
 @app.route("/")
 def index():
@@ -222,7 +225,7 @@ def admin():
     players = Player.query.order_by(Player.created_at.asc()).all()
     matches = Match.query.order_by(Match.id).all()
     groups = [{"number": n, "standings": group_standings(n)} for n in range(1,9)]
-    return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr)
+    return render_template("admin.html", players=players, matches=matches, groups=groups, payment_qr=setting().payment_qr, site_setting=setting())
 
 @app.post("/admin/qr")
 @admin_required
@@ -248,6 +251,41 @@ def upload_qr():
     item.payment_qr = url
     db.session.commit()
     flash("Payment QR updated and now visible on the registration page.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/branding/<string:asset>")
+@admin_required
+def upload_brand_asset(asset):
+    allowed_fields = {
+        "site-logo": "site_logo",
+        "uucc": "sponsor_uucc",
+        "mobile-clinic": "sponsor_mobile_clinic"
+    }
+    field = allowed_fields.get(asset)
+    if not field:
+        flash("Unknown branding asset.", "error")
+        return redirect(url_for("admin"))
+    file = request.files.get("image")
+    if not file or not file.filename:
+        flash("Choose an image first.", "error")
+        return redirect(url_for("admin"))
+    ext = file.filename.rsplit(".", 1)[-1].lower()
+    if ext not in ALLOWED:
+        flash("Image must be PNG, JPG or WEBP.", "error")
+        return redirect(url_for("admin"))
+    if cloudinary_url:
+        url = cloudinary.uploader.upload(file, folder="uucc-efootball/branding", resource_type="image")["secure_url"]
+    elif os.environ.get("VERCEL"):
+        flash("Cloudinary is not configured, so image upload is unavailable.", "error")
+        return redirect(url_for("admin"))
+    else:
+        name = secure_filename(f"{asset}_{datetime.utcnow().timestamp()}.{ext}")
+        file.save(os.path.join(app.config["UPLOAD_FOLDER"], name))
+        url = url_for("static", filename="uploads/" + name)
+    item = setting()
+    setattr(item, field, url)
+    db.session.commit()
+    flash("Branding image updated.", "success")
     return redirect(url_for("admin"))
 
 @app.post("/admin/player/<int:player_id>/approve")
@@ -364,6 +402,9 @@ with app.app_context():
     inspector = inspect(db.engine)
     cols = [c["name"] for c in inspector.get_columns("player")]
     additions = {
+        "site_logo": "TEXT",
+        "sponsor_uucc": "TEXT",
+        "sponsor_mobile_clinic": "TEXT",
         "group_no": "INTEGER",
         "played": "INTEGER NOT NULL DEFAULT 0",
         "wins": "INTEGER NOT NULL DEFAULT 0",
