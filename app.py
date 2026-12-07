@@ -166,6 +166,7 @@ def sync_google_sheet(game=None, player=None, event="SYNC"):
             {"Metric": "eFootball champion", "Value": final_match.winner.name if final_match and final_match.winner else "Not decided"},
             {"Metric": "eFootball prize (NPR)", "Value": FIRST_PRIZE},
             {"Metric": "Free Fire prize (NPR)", "Value": FREEFIRE_FIRST_PRIZE},
+            {"Metric": "Payment QR URL", "Value": setting().payment_qr or ""},
             {"Metric": "Last sync event", "Value": event}
         ]
         payload = {
@@ -428,6 +429,7 @@ def upload_qr():
     item = setting()
     item.payment_qr = url
     db.session.commit()
+    sync_google_sheet(event="PAYMENT_QR_UPDATED")
     flash("Payment QR updated and now visible on the registration page.", "success")
     return redirect(url_for("admin"))
 
