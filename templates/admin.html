@@ -3,7 +3,7 @@
 <section class="formwrap wide admin-page">
 <div class="eyebrow">CONTROL ROOM</div><h1>Admin dashboard</h1><a href="/admin/logout">Log out</a>
 <h2>Google Sheets integration</h2>
-<p class="muted">Paste your Google Apps Script Web App URL. New registrations and later payment approval/rejection updates will be sent to your spreadsheet.</p>
+<p class="muted">Connect your Google Sheet using the Apps Script Web App URL. Full snapshots sync automatically: both games’ registrations, payment statuses and proof links, groups, standings, fixtures, scores, winners, champion and payment QR.</p>
 <form method="post" action="/admin/google-sheet">
 <label>Apps Script Web App URL<input type="url" name="google_sheet_webhook" value="{{ site_setting.google_sheet_webhook or '' }}" placeholder="https://script.google.com/macros/s/.../exec"></label>
 <button class="button">Save Google Sheets URL</button>
