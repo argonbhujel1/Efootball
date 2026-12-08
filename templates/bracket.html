@@ -2,7 +2,7 @@
 {% block content %}
 <section class="formwrap wide bracket-page">
   <div class="eyebrow">LIVE TOURNAMENT</div>
-  <h1>Groups & knockout</h1>
+  <h1>Groups & knockout</h1><p class="muted">Smart Assist: OFF · 1st NPR 1,400 · 2nd NPR 700 · 3rd NPR 400</p>
 
   {% if groups and groups[0].players %}
   <div class="group-grid">
@@ -47,11 +47,11 @@
     {% endfor %}
   </div>
   {% else %}
-  <p>Groups will be published after all 24 slots are filled and the admin generates the draw.</p>
+  <p>Confirmed players are assigned to groups immediately. Group fixtures will be generated when all 24 confirmed slots are filled.</p>
   {% endif %}
 
   <h2 class="section-heading">Knockout bracket</h2>
-  {% for round in ['Quarter-final','Semi-final','Final'] %}
+  {% for round in ['Quarter-final','Semi-final','Third-place','Final'] %}
     <h3>{{ round }}</h3>
     <div class="table-scroll">
       <table class="standings knockout-table">
