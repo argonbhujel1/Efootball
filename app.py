@@ -40,7 +40,8 @@ db = SQLAlchemy(app)
 
 MAX_PLAYERS, ENTRY_FEE, FIRST_PRIZE = 24, 100, 1400
 SECOND_PRIZE, THIRD_PRIZE = 700, 400
-FREEFIRE_MAX_PLAYERS, FREEFIRE_ENTRY_FEE, FREEFIRE_FIRST_PRIZE = 48, 100, 3500
+FREEFIRE_MAX_PLAYERS, FREEFIRE_ENTRY_FEE = 48, 100
+FREEFIRE_FIRST_PRIZE, FREEFIRE_SECOND_PRIZE, FREEFIRE_THIRD_PRIZE = 2400, 1440, 960
 ALLOWED = {"png", "jpg", "jpeg", "webp"}
 
 class Player(db.Model):
@@ -168,7 +169,9 @@ def sync_google_sheet(game=None, player=None, event="SYNC"):
             {"Metric": "eFootball 1st prize (NPR)", "Value": FIRST_PRIZE},
             {"Metric": "eFootball 2nd prize (NPR)", "Value": SECOND_PRIZE},
             {"Metric": "eFootball 3rd prize (NPR)", "Value": THIRD_PRIZE},
-            {"Metric": "Free Fire prize (NPR)", "Value": FREEFIRE_FIRST_PRIZE},
+            {"Metric": "Free Fire 1st prize (NPR)", "Value": FREEFIRE_FIRST_PRIZE},
+            {"Metric": "Free Fire 2nd prize (NPR)", "Value": FREEFIRE_SECOND_PRIZE},
+            {"Metric": "Free Fire 3rd prize (NPR)", "Value": FREEFIRE_THIRD_PRIZE},
             {"Metric": "Payment QR URL", "Value": setting().payment_qr or ""},
             {"Metric": "Last sync event", "Value": event}
         ]
@@ -247,7 +250,7 @@ def advance_tournament():
 
 @app.context_processor
 def inject_settings():
-    return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE, freefire_max_players=FREEFIRE_MAX_PLAYERS, freefire_entry_fee=FREEFIRE_ENTRY_FEE, freefire_first_prize=FREEFIRE_FIRST_PRIZE, site_setting=setting())
+    return dict(max_players=MAX_PLAYERS, entry_fee=ENTRY_FEE, first_prize=FIRST_PRIZE, freefire_max_players=FREEFIRE_MAX_PLAYERS, freefire_entry_fee=FREEFIRE_ENTRY_FEE, freefire_first_prize=FREEFIRE_FIRST_PRIZE, freefire_second_prize=FREEFIRE_SECOND_PRIZE, freefire_third_prize=FREEFIRE_THIRD_PRIZE, site_setting=setting())
 
 @app.route("/")
 def index():
