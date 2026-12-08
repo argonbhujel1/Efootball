@@ -377,6 +377,18 @@ def admin_freefire_action(player_id, action):
 def contact():
     return render_template("contact.html")
 
+@app.route("/payment-policy")
+def payment_policy():
+    return render_template("payment_policy.html")
+
+@app.route("/privacy-policy")
+def privacy_policy():
+    return render_template("privacy_policy.html")
+
+@app.route("/refund-policy")
+def refund_policy():
+    return render_template("refund_policy.html")
+
 @app.route("/bracket")
 def bracket():
     matches = Match.query.order_by(Match.id).all()
