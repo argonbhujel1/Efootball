@@ -215,38 +215,10 @@ def group_standings(group_no):
     return sorted(stats, key=lambda s: (s["pts"], s["gd"], s["gf"], s["player"].name), reverse=True)
 
 def advance_tournament():
-    groups = list(range(1, 9))
-    group_matches = Match.query.filter(Match.round_name.like("Group %")).all()
-    if len(group_matches) == 24 and all(m.status == "completed" for m in group_matches):
-        if not Match.query.filter_by(round_name="Quarter-final").count():
-            winners = [group_standings(g)[0]["player"] for g in groups]
-            random.shuffle(winners)
-            for i in range(4):
-                db.session.add(Match(round_name="Quarter-final", slot=i+1,
-                    player1_id=winners[i*2].id, player2_id=winners[i*2+1].id))
-            db.session.commit()
-    qfs = Match.query.filter_by(round_name="Quarter-final").all()
-    if len(qfs) == 4 and all(m.status == "completed" for m in qfs):
-        if not Match.query.filter_by(round_name="Semi-final").count():
-            winners = [m.winner for m in sorted(qfs, key=lambda x:x.slot)]
-            for i in range(2):
-                db.session.add(Match(round_name="Semi-final", slot=i+1,
-                    player1_id=winners[i*2].id, player2_id=winners[i*2+1].id))
-            db.session.commit()
-    sfs = Match.query.filter_by(round_name="Semi-final").all()
-    if len(sfs) == 2 and all(m.status == "completed" for m in sfs):
-        if not Match.query.filter_by(round_name="Final").count():
-            winners = [m.winner for m in sorted(sfs, key=lambda x:x.slot)]
-            db.session.add(Match(round_name="Final", slot=1,
-                player1_id=winners[0].id, player2_id=winners[1].id))
-        if not Match.query.filter_by(round_name="Third-place").count():
-            losers = []
-            for match in sorted(sfs, key=lambda x:x.slot):
-                loser_id = match.player2_id if match.winner_id == match.player1_id else match.player1_id
-                losers.append(loser_id)
-            db.session.add(Match(round_name="Third-place", slot=1,
-                player1_id=losers[0], player2_id=losers[1]))
-        db.session.commit()
+    """Progression is deliberately admin-controlled; scoring never creates fixtures."""
+    return
+
+
 
 @app.context_processor
 def inject_settings():
@@ -596,6 +568,73 @@ def update_group_standing(player_id):
         db.session.rollback()
         flash("Enter whole numbers. Only goal difference may be negative.", "error")
     return redirect(url_for("admin") + f"#group-{player.group_no}")
+
+@app.post("/admin/generate-next-round")
+@admin_required
+def generate_next_round():
+    group_matches = Match.query.filter(Match.round_name.like("Group %")).all()
+    qfs = Match.query.filter_by(round_name="Quarter-final").order_by(Match.slot).all()
+    sfs = Match.query.filter_by(round_name="Semi-final").order_by(Match.slot).all()
+    final = Match.query.filter_by(round_name="Final").first()
+
+    if len(group_matches) != 24 or not all(m.status == "completed" for m in group_matches):
+        flash("Complete all 24 group-stage matches before generating quarter-finals.", "error")
+        return redirect(url_for("admin"))
+
+    if not qfs:
+        qualifiers = []
+        for group_no in range(1, 9):
+            standings = group_standings(group_no)
+            if len(standings) != 3:
+                flash("Each group must have 3 confirmed players before qualification.", "error")
+                return redirect(url_for("admin"))
+            qualifiers.append(standings[0]["player"])
+        random.shuffle(qualifiers)
+        for i in range(4):
+            db.session.add(Match(round_name="Quarter-final", slot=i + 1,
+                player1_id=qualifiers[i * 2].id, player2_id=qualifiers[i * 2 + 1].id))
+        db.session.commit()
+        sync_google_sheet(event="QUARTER_FINAL_FIXTURES_GENERATED")
+        flash("Quarter-final fixtures generated. All 8 group toppers qualified automatically.", "success")
+        return redirect(url_for("admin"))
+
+    if len(qfs) == 4 and all(m.status == "completed" for m in qfs) and not sfs:
+        winners = [m.winner for m in qfs]
+        if any(winner is None for winner in winners):
+            flash("Every quarter-final must have a winner before generating semi-finals.", "error")
+            return redirect(url_for("admin"))
+        for i in range(2):
+            db.session.add(Match(round_name="Semi-final", slot=i + 1,
+                player1_id=winners[i * 2].id, player2_id=winners[i * 2 + 1].id))
+        db.session.commit()
+        sync_google_sheet(event="SEMI_FINAL_FIXTURES_GENERATED")
+        flash("Semi-final fixtures generated. All quarter-final winners advanced automatically.", "success")
+        return redirect(url_for("admin"))
+
+    if len(sfs) == 2 and all(m.status == "completed" for m in sfs) and not final:
+        winners = [m.winner for m in sfs]
+        if any(winner is None for winner in winners):
+            flash("Every semi-final must have a winner before generating the final.", "error")
+            return redirect(url_for("admin"))
+        db.session.add(Match(round_name="Final", slot=1,
+            player1_id=winners[0].id, player2_id=winners[1].id))
+        losers = []
+        for match in sfs:
+            losers.append(match.player2_id if match.winner_id == match.player1_id else match.player1_id)
+        if not Match.query.filter_by(round_name="Third-place").first():
+            db.session.add(Match(round_name="Third-place", slot=1,
+                player1_id=losers[0], player2_id=losers[1]))
+        db.session.commit()
+        sync_google_sheet(event="FINAL_FIXTURES_GENERATED")
+        flash("Final and third-place fixtures generated. Semi-final winners advanced automatically.", "success")
+        return redirect(url_for("admin"))
+
+    if final and final.status == "completed":
+        flash("Tournament is complete. The champion has been decided.", "success")
+    else:
+        flash("The current round is not complete yet, or its next fixtures already exist.", "error")
+    return redirect(url_for("admin"))
+
 
 @app.post("/admin/match/<int:match_id>")
 @admin_required
