@@ -1,5 +1,12 @@
 {% extends "base.html" %}{% block content %}
-<section class="hero"><div class="eyebrow">UUCC PRESENTS · ONLINE ESPORTS EVENT</div><h1>eFOOTBALL<br><em>MOBILE</em></h1><p class="sub">24 PLAYERS. TOP 3 WIN PRIZES.</p><div class="prize"><small>TOP 3 CASH PRIZES</small><strong>रु. 1,400</strong><span>1ST PRIZE · रु. 700 2ND · रु. 400 3RD</span></div><div class="stats"><div><b>24</b><small>PLAYERS</small></div><div><b>रु. 100</b><small>ENTRY FEE</small></div><div><b>8 × 3</b><small>GROUP STAGE</small></div></div><a class="button" href="/register">REGISTER NOW ↗</a></section>
+<section class="hero"><div class="eyebrow">UUCC PRESENTS · ONLINE ESPORTS EVENT</div><h1>eFOOTBALL<br><em>MOBILE</em></h1><p class="sub">24 PLAYERS. TOP 3 WIN PRIZES.</p><div class="prize-showcase">
+  <div class="prize-heading">TOTAL CASH PRIZES · NPR 2,500</div>
+  <div class="prize-podium">
+    <div class="prize-card prize-second"><span class="prize-rank">2ND PRIZE</span><strong>रु. 700</strong><small>RUNNER-UP</small></div>
+    <div class="prize-card prize-first"><span class="prize-rank">1ST PRIZE</span><strong>रु. 1,400</strong><small>CHAMPION</small></div>
+    <div class="prize-card prize-third"><span class="prize-rank">3RD PRIZE</span><strong>रु. 400</strong><small>THIRD PLACE</small></div>
+  </div>
+</div><div class="stats"><div><b>24</b><small>PLAYERS</small></div><div><b>रु. 100</b><small>ENTRY FEE</small></div><div><b>8 × 3</b><small>GROUP STAGE</small></div></div><a class="button" href="/register">REGISTER NOW ↗</a></section>
 <section class="ff-promo"><div><div class="eyebrow">NEW TOURNAMENT</div><h2>FREE FIRE BATTLE ROYALE</h2><p>Solo · Bermuda Full Map · 48 Players · NPR 100 Entry</p><strong>1st Prize NPR 3,500</strong></div><a class="button" href="/freefire">VIEW FREE FIRE ↗</a></section>
 <section class="notice"><b>REGISTRATION RULE</b><p>Registration books a slot as pending. Admin verifies the payment screenshot and approves or rejects each booking. Rejected bookings release the slot.</p><p><b>RULES:</b> Smart Assist OFF. A minimum of 24 confirmed players is required. If 24 players are not reached, the tournament will be cancelled and entry fees refunded.</p></section>
 <section class="grid"><article><small>BOOKED SLOTS</small><h2>{{ booked }}/24</h2><p>{{ approved }} approved · {{ pending }} awaiting payment verification.</p></article><article><small>TOURNAMENT FORMAT</small><h2>8 Groups</h2><p>Groups are assigned as soon as payment is confirmed. Top player from each group advances to the quarter-finals.</p></article><article><small>PRIZE POLICY</small><h2>Top 3 paid</h2><p>1st NPR 1,400 · 2nd NPR 700 · 3rd NPR 400.</p></article></section>
