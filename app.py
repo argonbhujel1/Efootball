@@ -38,7 +38,8 @@ if cloudinary_url:
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 db = SQLAlchemy(app)
 
-MAX_PLAYERS, ENTRY_FEE, FIRST_PRIZE = 24, 100, 1800
+MAX_PLAYERS, ENTRY_FEE, FIRST_PRIZE = 24, 100, 1400
+SECOND_PRIZE, THIRD_PRIZE = 700, 400
 FREEFIRE_MAX_PLAYERS, FREEFIRE_ENTRY_FEE, FREEFIRE_FIRST_PRIZE = 48, 100, 3500
 ALLOWED = {"png", "jpg", "jpeg", "webp"}
 
@@ -164,7 +165,9 @@ def sync_google_sheet(game=None, player=None, event="SYNC"):
             {"Metric": "Free Fire pending", "Value": FreeFirePlayer.query.filter_by(status="pending").count()},
             {"Metric": "Free Fire total registrations", "Value": len(freefire)},
             {"Metric": "eFootball champion", "Value": final_match.winner.name if final_match and final_match.winner else "Not decided"},
-            {"Metric": "eFootball prize (NPR)", "Value": FIRST_PRIZE},
+            {"Metric": "eFootball 1st prize (NPR)", "Value": FIRST_PRIZE},
+            {"Metric": "eFootball 2nd prize (NPR)", "Value": SECOND_PRIZE},
+            {"Metric": "eFootball 3rd prize (NPR)", "Value": THIRD_PRIZE},
             {"Metric": "Free Fire prize (NPR)", "Value": FREEFIRE_FIRST_PRIZE},
             {"Metric": "Payment QR URL", "Value": setting().payment_qr or ""},
             {"Metric": "Last sync event", "Value": event}
@@ -185,6 +188,16 @@ def sync_google_sheet(game=None, player=None, event="SYNC"):
             response.read()
     except Exception as exc:
         app.logger.warning("Google Sheets full sync failed: %s", exc)
+
+def assign_group(player):
+    """Assign each newly confirmed player to the least-filled group immediately."""
+    if player.group_no:
+        return
+    counts = {n: Player.query.filter_by(status="confirmed", group_no=n).count() for n in range(1, 9)}
+    available = [n for n, count in counts.items() if count < 3]
+    if available:
+        player.group_no = min(available, key=lambda n: (counts[n], n))
+
 
 def group_players(group_no):
     return Player.query.filter_by(status="confirmed", group_no=group_no).order_by(Player.name).all()
@@ -223,7 +236,14 @@ def advance_tournament():
             winners = [m.winner for m in sorted(sfs, key=lambda x:x.slot)]
             db.session.add(Match(round_name="Final", slot=1,
                 player1_id=winners[0].id, player2_id=winners[1].id))
-            db.session.commit()
+        if not Match.query.filter_by(round_name="Third-place").count():
+            losers = []
+            for match in sorted(sfs, key=lambda x:x.slot):
+                loser_id = match.player2_id if match.winner_id == match.player1_id else match.player1_id
+                losers.append(loser_id)
+            db.session.add(Match(round_name="Third-place", slot=1,
+                player1_id=losers[0], player2_id=losers[1]))
+        db.session.commit()
 
 @app.context_processor
 def inject_settings():
@@ -479,6 +499,7 @@ def approve_player(player_id):
         flash("All 24 confirmed slots are full.", "error")
         return redirect(url_for("admin"))
     player.status = "confirmed"
+    assign_group(player)
     db.session.commit()
     sync_google_sheet("eFootball", player, "STATUS_UPDATED")
     flash(f"Payment approved for {player.name}. Booking confirmed.", "success")
@@ -520,14 +541,16 @@ def generate():
     if Match.query.count():
         flash("Fixtures already exist.", "error")
         return redirect(url_for("admin"))
-    # Registration order: first 3 confirmed players in A, next 3 in B, and so on.
-    for i in range(8):
-        group = players[i*3:(i+1)*3]
-        for p in group: p.group_no = i+1
-        pairs = [(0,1),(0,2),(1,2)]
-        for slot, (a,b) in enumerate(pairs, 1):
-            db.session.add(Match(round_name=f"Group {i+1}", slot=slot,
-                player1_id=group[a].id, player2_id=group[b].id))
+    # Keep live group assignments already shown to players; fill only missing assignments.
+    for p in players:
+        assign_group(p)
+    for group_no in range(1, 9):
+        group = [p for p in players if p.group_no == group_no]
+        if len(group) == 3:
+            pairs = [(0,1),(0,2),(1,2)]
+            for slot, (left,right) in enumerate(pairs, 1):
+                db.session.add(Match(round_name=f"Group {group_no}", slot=slot,
+                    player1_id=group[left].id, player2_id=group[right].id))
     db.session.commit()
     sync_google_sheet(event="GROUPS_GENERATED")
     flash("8 groups created. Each group has 3 players; top player advances to quarter-finals.", "success")
@@ -617,6 +640,10 @@ with app.app_context():
     db.session.execute(text("UPDATE player SET status = :new WHERE status = :old"), {"new": "confirmed", "old": "approved"})
     if db.engine.dialect.name == "postgresql":
         db.session.execute(text("ALTER TABLE player ALTER COLUMN proof TYPE TEXT"))
+    db.session.commit()
+    for existing_player in Player.query.filter_by(status="confirmed").order_by(Player.created_at.asc()).all():
+        if not existing_player.group_no:
+            assign_group(existing_player)
     db.session.commit()
 
 if __name__ == "__main__":
