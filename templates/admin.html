@@ -39,8 +39,8 @@
 <p class="muted">Solo Battle Royale · Bermuda Full Map · Entry NPR 100 · First prize NPR 3,500.</p>
 {% for p in freefire_players %}<article class="match"><b>{{p.name}}</b><p>Free Fire UID: {{p.game_id}}</p><p>Phone: <a href="tel:{{p.phone}}">{{p.phone}}</a> · WhatsApp: {% if p.whatsapp %}<a href="https://wa.me/{{p.whatsapp|replace('+','')|replace(' ','')|replace('-','')}}" target="_blank">{{p.whatsapp}}</a>{% else %}Not provided{% endif %}</p><p>Status: {{p.status}} {% if p.proof %}· <a target="_blank" href="{{p.proof if p.proof.startswith('http') else url_for('static',filename='uploads/'+p.proof)}}">Payment proof</a>{% endif %}</p>
 {% if p.status == 'pending' %}<form class="inline" method="post" action="/admin/freefire/{{p.id}}/approve"><button class="small">Approve Free Fire</button></form><form class="inline" method="post" action="/admin/freefire/{{p.id}}/reject" onsubmit="return confirm('Reject this Free Fire registration?')"><button class="small danger">Reject</button></form>{% endif %}</article>{% else %}<p class="muted">No Free Fire registrations yet.</p>{% endfor %}
-<h2>Generate group stage</h2><p class="muted">Exactly 24 confirmed players are divided into 8 groups of 3. Each group plays 3 matches.</p>
-<form method="post" action="/admin/generate"><button class="button" {% if players|selectattr('status','equalto','confirmed')|list|length != 24 %}disabled{% endif %}>Generate 8 groups</button></form>
+<h2>Live group allocation</h2><p class="muted">Every newly approved player is assigned to the least-filled group immediately. Once 24 players are confirmed, generate group fixtures. Smart Assist OFF. If fewer than 24 players join, cancel the event and refund entry fees.</p>
+<form method="post" action="/admin/generate"><button class="button" {% if players|selectattr('status','equalto','confirmed')|list|length != 24 %}disabled{% endif %}>Generate group fixtures</button></form>
 
 <h2>Manual group standings editor</h2>
 <p class="muted">Every statistic is editable manually. Save each player row; the public bracket table will update immediately. Negative values are allowed only for GD.</p>
