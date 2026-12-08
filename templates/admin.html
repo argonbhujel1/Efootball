@@ -72,6 +72,10 @@
 </section>
 {% endfor %}
 
+<h2>Knockout progression</h2>
+<p class="muted">Group table toppers qualify automatically. After each round is completed, use this button to generate the next round's fixtures. Winners advance automatically; fixtures are created only when admin clicks.</p>
+<form method="post" action="/admin/generate-next-round"><button class="button">Generate next round fixtures</button></form>
+
 <h2>Fixtures & results</h2>
 {% for m in matches %}<article class="match"><small>{{m.round_name}} · Match {{m.slot}}</small><p><b>{{m.p1.name if m.p1 else 'TBD'}}</b> vs <b>{{m.p2.name if m.p2 else 'TBD'}}</b></p>
 {% if m.status == 'completed' %}<p>Saved score: {{m.score1}} - {{m.score2}}</p>{% endif %}
