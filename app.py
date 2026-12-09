@@ -235,6 +235,9 @@ def index():
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
+    if request.method == "POST":
+        flash("eFootball registration is closed. All registered players will receive their entry fee refund by the end of today.", "error")
+        return redirect(url_for("index"))
     occupied = Player.query.filter(Player.status.in_(["pending", "confirmed"])).count()
     qr = setting().payment_qr
     if request.method == "POST":
