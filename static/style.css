@@ -77,3 +77,12 @@
 .policy-page p,.policy-page li{color:var(--muted,#aab2c3)}
 .policy-page ul{padding-left:22px}
 .policy-updated{font-size:.85rem;opacity:.7;margin-bottom:24px}
+
+
+/* Homepage cancellation announcement */
+.announcement-box{position:relative;display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:start;margin:0 0 22px;padding:22px 26px 22px 24px;border:1px solid #b94b55;border-left:5px solid #ff6673;border-radius:13px;background:linear-gradient(110deg,#351820 0%,#21151d 58%,#171521 100%);box-shadow:0 12px 34px #0005;line-height:1.65}
+.announcement-box:before{content:"!";display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#ff6673;color:#220d12;font-size:22px;font-weight:900;grid-row:1/4}
+.announcement-box>b{color:#ff9ca5;font-size:11px;letter-spacing:2px}
+.announcement-box h2{margin:3px 0 7px;font:800 27px 'Barlow Condensed',sans-serif;color:#fff}
+.announcement-box p{margin:5px 0 0;color:#e7cbd0;font-size:13px}
+@media(max-width:600px){.announcement-box{column-gap:12px;padding:17px 14px}.announcement-box:before{width:29px;height:29px;font-size:19px}.announcement-box h2{font-size:23px}.announcement-box p{font-size:12px}}
