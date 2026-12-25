@@ -1,12 +1,20 @@
 {% extends "base.html" %}{% block content %}
 <section class="formwrap">
-<div class="eyebrow">PLAYER REGISTRATION</div>
-<h1>Registration closed.</h1>
-<div class="notice">
-  <b>eFootball Tournament Update</b>
-  <p>आवश्यक खेलाडी संख्या नपुगेका कारण eFootball Tournament हाललाई सञ्चालन नहुने भएको छ। Registration गरिसक्नुभएका सम्पूर्ण खेलाडीहरूको Entry Fee आज दिनभरिभित्र Refund गरिनेछ।</p>
-  <p>Registration is closed. Please do not make any new payments.</p>
-</div>
-<a class="button secondary" href="/">Back to homepage</a>
+<div class="eyebrow">UUCC PRESENTS · eFOOTBALL MOBILE</div>
+<h1>Player registration</h1>
+<p class="muted">Reserve one of 24 tournament slots. Entry fee: <b>NPR 100</b>. Your booking remains pending until the admin verifies your payment.</p>
+<div class="notice"><b>Available slots: {{ [24 - occupied, 0]|max }} / 24</b><p>Pay NPR 100 using the QR below, then upload a clear payment screenshot. Do not submit duplicate registrations.</p></div>
+{% if payment_qr %}<div class="center"><img class="payment-qr" src="{{ payment_qr }}" alt="Tournament payment QR"><p class="muted">Scan to pay NPR 100</p></div>{% else %}<div class="notice"><b>Payment QR not available yet</b><p>Please contact the tournament organizer before making payment.</p></div>{% endif %}
+{% if occupied < max_players %}
+<form method="post" enctype="multipart/form-data" class="registration-form">
+<label>Full name *<input name="name" type="text" maxlength="100" autocomplete="name" required></label>
+<label>Phone number *<input name="phone" type="tel" maxlength="30" autocomplete="tel" required></label>
+<label>WhatsApp number<input name="whatsapp" type="tel" maxlength="30" placeholder="Optional"></label>
+<label>eFootball username / User ID *<input name="game_id" type="text" maxlength="80" required></label>
+<label>Payment screenshot *<input name="proof" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" required></label>
+<p class="muted">Accepted formats: PNG, JPG, JPEG, WEBP. Maximum file size: 5 MB.</p>
+<button class="button" type="submit">Submit registration</button>
+</form>
+{% else %}<div class="notice"><b>All 24 slots are currently booked.</b><p>Check back if a slot is released.</p></div>{% endif %}
 </section>
 {% endblock %}
