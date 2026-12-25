@@ -235,7 +235,6 @@ def index():
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
-    if request.method == "POST":
     occupied = Player.query.filter(Player.status.in_(["pending", "confirmed"])).count()
     qr = setting().payment_qr
     if request.method == "POST":
